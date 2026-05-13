@@ -50,7 +50,7 @@ router.post("/projects", async (req, res): Promise<void> => {
     aiSummary: `AI Summary: This ${parsed.data.sector ?? "infrastructure"} project by ${parsed.data.implementingAgency} is funded through ${parsed.data.fundingSource.replace(/_/g, " ")}. Estimated cost: ${parsed.data.currency} ${Number(parsed.data.estimatedCost).toLocaleString()}. DPR has been parsed and the project is ready for departmental appraisal.`,
   }).returning();
   await db.insert(auditLogsTable).values({ entity: "project", entityId: project.id, action: "created", actor: "System", detail: `Project "${project.title}" onboarded`, aiAttributed: false, projectId: project.id });
-  res.status(201).json(GetProjectResponse.parse(project));
+  res.status(201).json(GetProjectResponse.parse({ ...project, estimatedCost: Number(project.estimatedCost), completionPercent: project.completionPercent != null ? Number(project.completionPercent) : null }));
 });
 
 router.get("/projects/:id", async (req, res): Promise<void> => {
