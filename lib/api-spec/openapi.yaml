@@ -3,20 +3,38 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: AI-Powered Government Capital-Projects Funding, Tendering & Oversight Platform API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: projects
+    description: Capital project management
+  - name: approvals
+    description: Multi-departmental approval workflows
+  - name: tenders
+    description: Tender drafting and management
+  - name: bids
+    description: Vendor bid submissions and evaluation
+  - name: reviews
+    description: Portfolio and periodic reviews
+  - name: reports
+    description: Financing-agency and oversight reports
+  - name: closures
+    description: Project closure management
+  - name: audit
+    description: Audit trail and knowledge base
+  - name: dashboard
+    description: Dashboard aggregates and summaries
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +42,854 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ── Projects ──────────────────────────────────────────────────────────────
+  /projects:
+    get:
+      operationId: listProjects
+      tags: [projects]
+      summary: List all capital projects
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+        - name: stage
+          in: query
+          schema:
+            type: string
+        - name: fundingSource
+          in: query
+          schema:
+            type: string
+        - name: agency
+          in: query
+          schema:
+            type: string
+        - name: search
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of projects
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Project"
+    post:
+      operationId: createProject
+      tags: [projects]
+      summary: Onboard a new capital project (DPR intake)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectInput"
+      responses:
+        "201":
+          description: Project created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+
+  /projects/{id}:
+    get:
+      operationId: getProject
+      tags: [projects]
+      summary: Get a project by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Project detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+        "404":
+          description: Not found
+    patch:
+      operationId: updateProject
+      tags: [projects]
+      summary: Update project details
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ProjectUpdate"
+      responses:
+        "200":
+          description: Updated project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+    delete:
+      operationId: deleteProject
+      tags: [projects]
+      summary: Delete a project
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /projects/{id}/advance-stage:
+    post:
+      operationId: advanceProjectStage
+      tags: [projects]
+      summary: Advance project to the next lifecycle stage
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StageAdvance"
+      responses:
+        "200":
+          description: Updated project
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Project"
+
+  # ── Approvals ─────────────────────────────────────────────────────────────
+  /projects/{projectId}/approvals:
+    get:
+      operationId: listApprovals
+      tags: [approvals]
+      summary: List approval flows for a project
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Approval flows
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Approval"
+    post:
+      operationId: createApproval
+      tags: [approvals]
+      summary: Initiate a departmental approval flow
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApprovalInput"
+      responses:
+        "201":
+          description: Approval flow created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Approval"
+
+  /projects/{projectId}/approvals/{id}:
+    get:
+      operationId: getApproval
+      tags: [approvals]
+      summary: Get an approval flow detail
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Approval detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Approval"
+    patch:
+      operationId: updateApproval
+      tags: [approvals]
+      summary: Update approval status or note
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApprovalUpdate"
+      responses:
+        "200":
+          description: Updated approval
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Approval"
+
+  # ── Tenders ───────────────────────────────────────────────────────────────
+  /projects/{projectId}/tenders:
+    get:
+      operationId: listTenders
+      tags: [tenders]
+      summary: List tenders for a project
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Tenders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Tender"
+    post:
+      operationId: createTender
+      tags: [tenders]
+      summary: Create a tender for a project
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenderInput"
+      responses:
+        "201":
+          description: Tender created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tender"
+
+  /projects/{projectId}/tenders/{id}:
+    get:
+      operationId: getTender
+      tags: [tenders]
+      summary: Get tender detail
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Tender detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tender"
+    patch:
+      operationId: updateTender
+      tags: [tenders]
+      summary: Update tender
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenderUpdate"
+      responses:
+        "200":
+          description: Updated tender
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tender"
+
+  # ── Bids ──────────────────────────────────────────────────────────────────
+  /tenders/{tenderId}/bids:
+    get:
+      operationId: listBids
+      tags: [bids]
+      summary: List vendor bid submissions for a tender
+      parameters:
+        - name: tenderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Bid list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Bid"
+    post:
+      operationId: submitBid
+      tags: [bids]
+      summary: Submit a vendor bid
+      parameters:
+        - name: tenderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BidInput"
+      responses:
+        "201":
+          description: Bid submitted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bid"
+
+  /tenders/{tenderId}/bids/{id}:
+    get:
+      operationId: getBid
+      tags: [bids]
+      summary: Get bid detail
+      parameters:
+        - name: tenderId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Bid detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bid"
+    patch:
+      operationId: updateBid
+      tags: [bids]
+      summary: Update bid evaluation status or score
+      parameters:
+        - name: tenderId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BidUpdate"
+      responses:
+        "200":
+          description: Updated bid
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bid"
+
+  /tenders/{tenderId}/award:
+    post:
+      operationId: awardTender
+      tags: [bids]
+      summary: Award tender to winning bidder
+      parameters:
+        - name: tenderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenderAward"
+      responses:
+        "200":
+          description: Award confirmed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tender"
+
+  # ── Reviews ───────────────────────────────────────────────────────────────
+  /projects/{projectId}/reviews:
+    get:
+      operationId: listProjectReviews
+      tags: [reviews]
+      summary: List periodic reviews for a project
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Reviews
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Review"
+    post:
+      operationId: createReview
+      tags: [reviews]
+      summary: Create a periodic review
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewInput"
+      responses:
+        "201":
+          description: Review created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Review"
+
+  /projects/{projectId}/reviews/{id}:
+    get:
+      operationId: getReview
+      tags: [reviews]
+      summary: Get review detail
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Review detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Review"
+    patch:
+      operationId: updateReview
+      tags: [reviews]
+      summary: Update review
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReviewUpdate"
+      responses:
+        "200":
+          description: Updated review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Review"
+
+  # ── Reports ───────────────────────────────────────────────────────────────
+  /projects/{projectId}/reports:
+    get:
+      operationId: listReports
+      tags: [reports]
+      summary: List financing-agency reports for a project
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Reports
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Report"
+    post:
+      operationId: createReport
+      tags: [reports]
+      summary: Create a financing-agency report
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportInput"
+      responses:
+        "201":
+          description: Report created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Report"
+
+  /projects/{projectId}/reports/{id}:
+    get:
+      operationId: getReport
+      tags: [reports]
+      summary: Get report detail
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Report detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Report"
+    patch:
+      operationId: updateReport
+      tags: [reports]
+      summary: Update report
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportUpdate"
+      responses:
+        "200":
+          description: Updated report
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Report"
+
+  # ── Closures ──────────────────────────────────────────────────────────────
+  /projects/{projectId}/closure:
+    get:
+      operationId: getClosure
+      tags: [closures]
+      summary: Get the closure record for a project
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Closure record
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Closure"
+        "404":
+          description: No closure yet
+    post:
+      operationId: createClosure
+      tags: [closures]
+      summary: Initiate project closure
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClosureInput"
+      responses:
+        "201":
+          description: Closure initiated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Closure"
+    patch:
+      operationId: updateClosure
+      tags: [closures]
+      summary: Update closure record
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ClosureUpdate"
+      responses:
+        "200":
+          description: Updated closure
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Closure"
+
+  # ── Audit Log ─────────────────────────────────────────────────────────────
+  /audit-logs:
+    get:
+      operationId: listAuditLogs
+      tags: [audit]
+      summary: List immutable audit trail entries
+      parameters:
+        - name: projectId
+          in: query
+          schema:
+            type: ["integer", "null"]
+        - name: entity
+          in: query
+          schema:
+            type: string
+        - name: action
+          in: query
+          schema:
+            type: string
+        - name: userId
+          in: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Audit entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AuditLog"
+
+  /knowledge-base:
+    get:
+      operationId: searchKnowledgeBase
+      tags: [audit]
+      summary: Semantic search over project knowledge base
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Knowledge base search results
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/KnowledgeEntry"
+
+  # ── Dashboard ─────────────────────────────────────────────────────────────
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Portfolio-level summary — totals, stage breakdown, funding split
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /dashboard/pipeline:
+    get:
+      operationId: getPipelineByStage
+      tags: [dashboard]
+      summary: Project counts and values grouped by lifecycle stage
+      responses:
+        "200":
+          description: Pipeline by stage
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/PipelineStage"
+
+  /dashboard/recent-activity:
+    get:
+      operationId: getRecentActivity
+      tags: [dashboard]
+      summary: Recent platform-wide activity feed
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Activity entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ActivityEntry"
+
+  /dashboard/risk-heatmap:
+    get:
+      operationId: getRiskHeatmap
+      tags: [dashboard]
+      summary: Portfolio risk heat-map data
+      responses:
+        "200":
+          description: Risk data
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RiskItem"
+
+  /dashboard/funding-breakdown:
+    get:
+      operationId: getFundingBreakdown
+      tags: [dashboard]
+      summary: Project count and value by funding source
+      responses:
+        "200":
+          description: Funding breakdown
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FundingBreakdown"
+
 components:
   schemas:
     HealthStatus:
@@ -31,6 +897,697 @@ components:
       properties:
         status:
           type: string
-      required:
-        - status
+      required: [status]
 
+    # ── Project ──────────────────────────────────────────────────────────────
+    Project:
+      type: object
+      required: [id, title, stage, status, fundingSource, implementingAgency, estimatedCost, currency, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        description:
+          type: ["string", "null"]
+        stage:
+          type: string
+          description: "One of: intake, approval, tendering, evaluation, oversight, closure"
+        status:
+          type: string
+          description: "One of: draft, active, on_hold, completed, halted"
+        fundingSource:
+          type: string
+          description: "One of: government_own, development_fund, world_bank, mdb, donor"
+        implementingAgency:
+          type: string
+        sector:
+          type: ["string", "null"]
+        estimatedCost:
+          type: number
+        currency:
+          type: string
+        location:
+          type: ["string", "null"]
+        dprRef:
+          type: ["string", "null"]
+        riskLevel:
+          type: ["string", "null"]
+          description: "One of: low, medium, high, critical"
+        completionPercent:
+          type: ["number", "null"]
+        aiSummary:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ProjectInput:
+      type: object
+      required: [title, fundingSource, implementingAgency, estimatedCost, currency]
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        fundingSource:
+          type: string
+        implementingAgency:
+          type: string
+        sector:
+          type: string
+        estimatedCost:
+          type: number
+        currency:
+          type: string
+        location:
+          type: string
+        dprRef:
+          type: string
+
+    ProjectUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+        stage:
+          type: string
+        fundingSource:
+          type: string
+        implementingAgency:
+          type: string
+        sector:
+          type: string
+        estimatedCost:
+          type: number
+        location:
+          type: string
+        riskLevel:
+          type: string
+        completionPercent:
+          type: number
+        aiSummary:
+          type: string
+
+    StageAdvance:
+      type: object
+      required: [nextStage]
+      properties:
+        nextStage:
+          type: string
+        notes:
+          type: string
+
+    # ── Approval ─────────────────────────────────────────────────────────────
+    Approval:
+      type: object
+      required: [id, projectId, department, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        projectId:
+          type: integer
+        department:
+          type: string
+          description: "One of: operations, finance, technical"
+        status:
+          type: string
+          description: "One of: pending, in_review, clarification_needed, approved, rejected"
+        assignedTo:
+          type: ["string", "null"]
+        appraisalNote:
+          type: ["string", "null"]
+        aiDraftNote:
+          type: ["string", "null"]
+        comments:
+          type: ["string", "null"]
+        decision:
+          type: ["string", "null"]
+        decidedAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ApprovalInput:
+      type: object
+      required: [department]
+      properties:
+        department:
+          type: string
+        assignedTo:
+          type: string
+
+    ApprovalUpdate:
+      type: object
+      properties:
+        status:
+          type: string
+        assignedTo:
+          type: string
+        appraisalNote:
+          type: string
+        comments:
+          type: string
+        decision:
+          type: string
+
+    # ── Tender ────────────────────────────────────────────────────────────────
+    Tender:
+      type: object
+      required: [id, projectId, title, procurementMethod, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        projectId:
+          type: integer
+        title:
+          type: string
+        procurementMethod:
+          type: string
+          description: "One of: open_national, open_international, limited, direct, framework"
+        status:
+          type: string
+          description: "One of: draft, internal_review, published, closed, evaluated, awarded, cancelled"
+        publishedAt:
+          type: ["string", "null"]
+          format: date-time
+        closingDate:
+          type: ["string", "null"]
+          format: date-time
+        estimatedValue:
+          type: ["number", "null"]
+        currency:
+          type: ["string", "null"]
+        itbText:
+          type: ["string", "null"]
+        boqText:
+          type: ["string", "null"]
+        evalCriteria:
+          type: ["string", "null"]
+        aiDraftPack:
+          type: ["string", "null"]
+        awardedBidId:
+          type: ["integer", "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    TenderInput:
+      type: object
+      required: [title, procurementMethod]
+      properties:
+        title:
+          type: string
+        procurementMethod:
+          type: string
+        estimatedValue:
+          type: number
+        currency:
+          type: string
+        closingDate:
+          type: string
+          format: date-time
+        itbText:
+          type: string
+        boqText:
+          type: string
+        evalCriteria:
+          type: string
+
+    TenderUpdate:
+      type: object
+      properties:
+        title:
+          type: string
+        status:
+          type: string
+        procurementMethod:
+          type: string
+        estimatedValue:
+          type: number
+        closingDate:
+          type: string
+          format: date-time
+        itbText:
+          type: string
+        boqText:
+          type: string
+        evalCriteria:
+          type: string
+
+    TenderAward:
+      type: object
+      required: [bidId]
+      properties:
+        bidId:
+          type: integer
+        notes:
+          type: string
+
+    # ── Bid ───────────────────────────────────────────────────────────────────
+    Bid:
+      type: object
+      required: [id, tenderId, vendorName, bidAmount, currency, status, submittedAt, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        tenderId:
+          type: integer
+        vendorName:
+          type: string
+        vendorRef:
+          type: ["string", "null"]
+        bidAmount:
+          type: number
+        currency:
+          type: string
+        status:
+          type: string
+          description: "One of: submitted, eligibility_check, technical_eval, commercial_eval, shortlisted, awarded, rejected"
+        technicalScore:
+          type: ["number", "null"]
+        commercialScore:
+          type: ["number", "null"]
+        compositeScore:
+          type: ["number", "null"]
+        anomalyFlag:
+          type: ["string", "null"]
+        collusionFlag:
+          type: ["boolean", "null"]
+        evaluatorNotes:
+          type: ["string", "null"]
+        aiEvalSummary:
+          type: ["string", "null"]
+        submittedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    BidInput:
+      type: object
+      required: [vendorName, bidAmount, currency]
+      properties:
+        vendorName:
+          type: string
+        vendorRef:
+          type: string
+        bidAmount:
+          type: number
+        currency:
+          type: string
+
+    BidUpdate:
+      type: object
+      properties:
+        status:
+          type: string
+        technicalScore:
+          type: number
+        commercialScore:
+          type: number
+        compositeScore:
+          type: number
+        anomalyFlag:
+          type: string
+        collusionFlag:
+          type: boolean
+        evaluatorNotes:
+          type: string
+        aiEvalSummary:
+          type: string
+
+    # ── Review ────────────────────────────────────────────────────────────────
+    Review:
+      type: object
+      required: [id, projectId, type, reviewDate, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        projectId:
+          type: integer
+        type:
+          type: string
+          description: "One of: weekly, monthly, quarterly"
+        reviewDate:
+          type: string
+          format: date
+        status:
+          type: string
+          description: "One of: draft, submitted, approved"
+        physicalProgress:
+          type: ["number", "null"]
+        financialProgress:
+          type: ["number", "null"]
+        disbursementActual:
+          type: ["number", "null"]
+        disbursementPlan:
+          type: ["number", "null"]
+        issues:
+          type: ["string", "null"]
+        risks:
+          type: ["string", "null"]
+        actions:
+          type: ["string", "null"]
+        aiDraftReport:
+          type: ["string", "null"]
+        forecastToCompletion:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ReviewInput:
+      type: object
+      required: [type, reviewDate]
+      properties:
+        type:
+          type: string
+        reviewDate:
+          type: string
+          format: date
+        physicalProgress:
+          type: number
+        financialProgress:
+          type: number
+        disbursementActual:
+          type: number
+        disbursementPlan:
+          type: number
+        issues:
+          type: string
+        risks:
+          type: string
+        actions:
+          type: string
+
+    ReviewUpdate:
+      type: object
+      properties:
+        status:
+          type: string
+        physicalProgress:
+          type: number
+        financialProgress:
+          type: number
+        disbursementActual:
+          type: number
+        disbursementPlan:
+          type: number
+        issues:
+          type: string
+        risks:
+          type: string
+        actions:
+          type: string
+        aiDraftReport:
+          type: string
+        forecastToCompletion:
+          type: string
+
+    # ── Report ────────────────────────────────────────────────────────────────
+    Report:
+      type: object
+      required: [id, projectId, reportType, title, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        projectId:
+          type: integer
+        reportType:
+          type: string
+          description: "One of: world_bank_isr, results_framework, procurement_progress, safeguards, donor"
+        title:
+          type: string
+        status:
+          type: string
+          description: "One of: draft, under_review, finalised, submitted"
+        periodStart:
+          type: ["string", "null"]
+          format: date
+        periodEnd:
+          type: ["string", "null"]
+          format: date
+        narrative:
+          type: ["string", "null"]
+        aiDraftNarrative:
+          type: ["string", "null"]
+        financierRef:
+          type: ["string", "null"]
+        submittedAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ReportInput:
+      type: object
+      required: [reportType, title]
+      properties:
+        reportType:
+          type: string
+        title:
+          type: string
+        periodStart:
+          type: string
+          format: date
+        periodEnd:
+          type: string
+          format: date
+        narrative:
+          type: string
+        financierRef:
+          type: string
+
+    ReportUpdate:
+      type: object
+      properties:
+        status:
+          type: string
+        narrative:
+          type: string
+        aiDraftNarrative:
+          type: string
+        financierRef:
+          type: string
+        periodStart:
+          type: string
+          format: date
+        periodEnd:
+          type: string
+          format: date
+
+    # ── Closure ───────────────────────────────────────────────────────────────
+    Closure:
+      type: object
+      required: [id, projectId, closureType, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        projectId:
+          type: integer
+        closureType:
+          type: string
+          description: "One of: successful_completion, halt_for_cause"
+        haltTrigger:
+          type: ["string", "null"]
+          description: "One of: default, force_majeure, fraud, policy"
+        status:
+          type: string
+          description: "One of: initiated, pcr_draft, review, finalised"
+        pcrText:
+          type: ["string", "null"]
+        haltNoticeText:
+          type: ["string", "null"]
+        lessonsLearned:
+          type: ["string", "null"]
+        aiDraftPcr:
+          type: ["string", "null"]
+        closedAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    ClosureInput:
+      type: object
+      required: [closureType]
+      properties:
+        closureType:
+          type: string
+        haltTrigger:
+          type: string
+        lessonsLearned:
+          type: string
+
+    ClosureUpdate:
+      type: object
+      properties:
+        status:
+          type: string
+        pcrText:
+          type: string
+        haltNoticeText:
+          type: string
+        lessonsLearned:
+          type: string
+        aiDraftPcr:
+          type: string
+
+    # ── Audit Log ─────────────────────────────────────────────────────────────
+    AuditLog:
+      type: object
+      required: [id, entity, entityId, action, actor, createdAt]
+      properties:
+        id:
+          type: integer
+        projectId:
+          type: ["integer", "null"]
+        entity:
+          type: string
+        entityId:
+          type: integer
+        action:
+          type: string
+        actor:
+          type: string
+        detail:
+          type: ["string", "null"]
+        aiAttributed:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    KnowledgeEntry:
+      type: object
+      required: [id, title, summary, projectId, createdAt]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        summary:
+          type: string
+        projectId:
+          type: integer
+        tags:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+
+    # ── Dashboard ─────────────────────────────────────────────────────────────
+    DashboardSummary:
+      type: object
+      required: [totalProjects, activeProjects, totalPortfolioValue, currency, pendingApprovals, openTenders, activeReviews, projectsByStatus, projectsByFundingSource]
+      properties:
+        totalProjects:
+          type: integer
+        activeProjects:
+          type: integer
+        totalPortfolioValue:
+          type: number
+        currency:
+          type: string
+        pendingApprovals:
+          type: integer
+        openTenders:
+          type: integer
+        activeReviews:
+          type: integer
+        projectsByStatus:
+          type: object
+          additionalProperties:
+            type: integer
+        projectsByFundingSource:
+          type: object
+          additionalProperties:
+            type: integer
+
+    PipelineStage:
+      type: object
+      required: [stage, count, totalValue]
+      properties:
+        stage:
+          type: string
+        count:
+          type: integer
+        totalValue:
+          type: number
+
+    ActivityEntry:
+      type: object
+      required: [id, type, description, projectId, projectTitle, actor, createdAt]
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+        description:
+          type: string
+        projectId:
+          type: integer
+        projectTitle:
+          type: string
+        actor:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    RiskItem:
+      type: object
+      required: [projectId, projectTitle, riskLevel, stage, completionPercent]
+      properties:
+        projectId:
+          type: integer
+        projectTitle:
+          type: string
+        riskLevel:
+          type: string
+        stage:
+          type: string
+        completionPercent:
+          type: number
+
+    FundingBreakdown:
+      type: object
+      required: [fundingSource, count, totalValue]
+      properties:
+        fundingSource:
+          type: string
+        count:
+          type: integer
+        totalValue:
+          type: number

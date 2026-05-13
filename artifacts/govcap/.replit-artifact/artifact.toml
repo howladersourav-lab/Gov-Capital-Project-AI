@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "GovCap Platform"
+version = "1.0.0"
+id = "artifacts/govcap"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 23686
+
+[services.development]
+run = "pnpm --filter @workspace/govcap run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/govcap", "run", "build" ]
+publicDir = "artifacts/govcap/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "23686"
+BASE_PATH = "/"
