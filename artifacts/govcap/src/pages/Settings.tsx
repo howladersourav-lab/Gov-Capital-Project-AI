@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useState, useRef } from "react";
 import { useSettings, type ColorTheme, type RoleMenuConfig, type RoleCrudConfig, type CrudOp, THEME_CLASSES } from "@/contexts/SettingsContext";
 import { useAuth, ROLE_LABELS, type UserRole } from "@/contexts/AuthContext";
 import { useCurrency, CURRENCIES, type CurrencyCode } from "@/contexts/CurrencyContext";
-import { Check, Palette, Shield, Banknote, Building2, Lock } from "lucide-react";
+import { Check, Palette, Shield, Banknote, Building2, Lock, Upload, X, ImageIcon } from "lucide-react";
 
 const ALL_ROLES: UserRole[] = ["admin", "project_manager", "procurement_officer", "finance_officer", "auditor"];
 
@@ -75,13 +75,16 @@ function Section({ title, icon: Icon, children }: { title: string; icon: React.E
 }
 
 export default function Settings() {
-  const { settings, updateBranding, updateRoleMenu, updateRoleCrud } = useSettings();
+  const { settings, updateBranding, updateLogoImage, updateRoleMenu, updateRoleCrud } = useSettings();
   const { setCurrency, currency } = useCurrency();
   const { isRole } = useAuth();
   const [tab, setTab] = useState<"branding" | "theme" | "roles" | "crud" | "currency">("branding");
   const [appName, setAppName] = useState(settings.branding.appName);
   const [tagline, setTagline] = useState(settings.branding.tagline);
   const [saved, setSaved] = useState(false);
+  const [logoUploading, setLogoUploading] = useState(false);
+  const [logoError, setLogoError] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (!isRole("admin")) {
     return (
@@ -99,6 +102,33 @@ export default function Settings() {
     await updateBranding({ appName, tagline });
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
+  }
+
+  function handleLogoFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setLogoError(null);
+    if (!file.type.startsWith("image/")) {
+      setLogoError("Please select an image file (PNG, JPG, SVG, WebP).");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setLogoError("Image must be under 2 MB.");
+      return;
+    }
+    setLogoUploading(true);
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      const dataUrl = ev.target?.result as string;
+      await updateLogoImage(dataUrl);
+      setLogoUploading(false);
+    };
+    reader.readAsDataURL(file);
+    e.target.value = "";
+  }
+
+  async function removeLogo() {
+    await updateLogoImage(null);
   }
 
   async function toggleRoleMenu(menu: keyof RoleMenuConfig, role: UserRole) {
@@ -132,7 +162,44 @@ export default function Settings() {
       {/* Branding */}
       {tab === "branding" && (
         <Section title="Application Branding" icon={Building2}>
-          <div className="grid grid-cols-2 gap-4">
+          {/* Logo upload */}
+          <div>
+            <label className="text-xs text-muted-foreground mb-2 block font-medium">Brand Logo</label>
+            <div className="flex items-start gap-4">
+              {/* Current logo preview */}
+              <div className="w-20 h-20 rounded-xl border-2 border-dashed border-border bg-muted/40 flex items-center justify-center flex-shrink-0 overflow-hidden">
+                {settings.logoImage ? (
+                  <img src={settings.logoImage} alt="Logo" className="w-full h-full object-contain p-2" />
+                ) : (
+                  <ImageIcon className="w-8 h-8 text-muted-foreground/40" />
+                )}
+              </div>
+              <div className="flex-1 space-y-2">
+                <p className="text-xs text-muted-foreground">Upload your organisation's logo. It will appear in the sidebar and login screen. PNG, JPG, SVG, or WebP — max 2 MB.</p>
+                <div className="flex gap-2 flex-wrap">
+                  <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={handleLogoFile} />
+                  <button
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={logoUploading}
+                    className="flex items-center gap-2 px-3 py-1.5 border border-border rounded-lg text-sm font-medium hover:bg-muted transition-colors disabled:opacity-50">
+                    <Upload className="w-3.5 h-3.5" />
+                    {logoUploading ? "Uploading…" : settings.logoImage ? "Replace Logo" : "Upload Logo"}
+                  </button>
+                  {settings.logoImage && (
+                    <button
+                      onClick={removeLogo}
+                      className="flex items-center gap-2 px-3 py-1.5 border border-red-200 text-red-600 rounded-lg text-sm font-medium hover:bg-red-50 transition-colors">
+                      <X className="w-3.5 h-3.5" />
+                      Remove
+                    </button>
+                  )}
+                </div>
+                {logoError && <p className="text-xs text-red-600">{logoError}</p>}
+              </div>
+            </div>
+          </div>
+
+          <div className="border-t border-border pt-4 grid grid-cols-2 gap-4">
             <div>
               <label className="text-xs text-muted-foreground mb-1.5 block font-medium">Application Name</label>
               <input value={appName} onChange={e => setAppName(e.target.value)}
@@ -145,11 +212,15 @@ export default function Settings() {
             </div>
           </div>
           <div className="p-4 bg-muted/50 rounded-lg border border-border">
-            <p className="text-xs text-muted-foreground mb-2">Preview</p>
+            <p className="text-xs text-muted-foreground mb-2">Sidebar preview</p>
             <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded bg-primary flex items-center justify-center text-primary-foreground text-xs font-bold">
-                {appName.slice(0, 2).toUpperCase()}
-              </div>
+              {settings.logoImage ? (
+                <img src={settings.logoImage} alt="Logo" className="w-8 h-8 rounded-lg object-contain bg-slate-800 p-0.5 flex-shrink-0" />
+              ) : (
+                <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground text-xs font-bold flex-shrink-0">
+                  {appName.slice(0, 2).toUpperCase()}
+                </div>
+              )}
               <div>
                 <p className="text-sm font-semibold text-foreground">{appName || "GovCap"}</p>
                 <p className="text-xs text-muted-foreground">{tagline || "Capital Projects Platform"}</p>
@@ -158,7 +229,7 @@ export default function Settings() {
           </div>
           <button onClick={saveBranding}
             className="flex items-center gap-2 px-4 py-2 bg-primary text-primary-foreground rounded-lg text-sm font-medium hover:bg-primary/90 transition-colors">
-            {saved ? <><Check className="w-4 h-4" /> Saved!</> : "Save Branding"}
+            {saved ? <><Check className="w-4 h-4" /> Saved!</> : "Save Name & Tagline"}
           </button>
         </Section>
       )}

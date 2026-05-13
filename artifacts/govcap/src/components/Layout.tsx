@@ -55,9 +55,13 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       >
         {/* Logo */}
         <div className="flex items-center gap-3 px-6 py-5 border-b border-white/10">
-          <div className={cn("w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0", themeClass.accent)}>
-            <BarChart3 className="w-4 h-4 text-white" />
-          </div>
+          {settings.logoImage ? (
+            <img src={settings.logoImage} alt="Logo" className="w-8 h-8 rounded-lg object-contain flex-shrink-0 bg-white/10 p-0.5" />
+          ) : (
+            <div className={cn("w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0", themeClass.accent)}>
+              <BarChart3 className="w-4 h-4 text-white" />
+            </div>
+          )}
           <div>
             <p className="text-sm font-semibold text-white leading-tight">{settings.branding.appName}</p>
             <p className="text-xs text-white/50 leading-tight">{settings.branding.tagline}</p>

@@ -40,6 +40,7 @@ export interface AppSettings {
   roleMenuAccess: RoleMenuConfig;
   roleCrudAccess: RoleCrudConfig;
   defaultCurrency: string;
+  logoImage: string | null;
 }
 
 const ALL: UserRole[] = ["admin", "project_manager", "procurement_officer", "finance_officer", "auditor"];
@@ -94,6 +95,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   },
   roleCrudAccess: DEFAULT_CRUD,
   defaultCurrency: "INR",
+  logoImage: null,
 };
 
 export const THEME_CLASSES: Record<ColorTheme, { sidebar: string; accent: string; badge: string }> = {
@@ -110,6 +112,7 @@ interface SettingsContextValue {
   settings: AppSettings;
   loading: boolean;
   updateBranding: (b: Partial<AppBranding>) => Promise<void>;
+  updateLogoImage: (dataUrl: string | null) => Promise<void>;
   updateRoleMenu: (r: Partial<RoleMenuConfig>) => Promise<void>;
   updateRoleCrud: (module: keyof RoleCrudConfig, op: CrudOp, roles: UserRole[]) => Promise<void>;
   updateSetting: (key: string, value: string) => Promise<void>;
@@ -147,6 +150,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
           } catch {}
         }
         if (raw.defaultCurrency) merged.defaultCurrency = raw.defaultCurrency;
+        if (raw.logoImage) merged.logoImage = raw.logoImage === "null" ? null : raw.logoImage;
         setSettings(merged);
         setLoading(false);
       })
@@ -158,6 +162,11 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     await fetch(`${BASE}/api/settings/branding`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value: JSON.stringify(next) }) });
     setSettings(s => ({ ...s, branding: next }));
   }, [settings]);
+
+  const updateLogoImage = useCallback(async (dataUrl: string | null) => {
+    await fetch(`${BASE}/api/settings/logoImage`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value: dataUrl ?? "null" }) });
+    setSettings(s => ({ ...s, logoImage: dataUrl }));
+  }, []);
 
   const updateRoleMenu = useCallback(async (r: Partial<RoleMenuConfig>) => {
     const next = { ...settings.roleMenuAccess, ...r };
@@ -193,7 +202,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, [settings]);
 
   return (
-    <SettingsContext.Provider value={{ settings, loading, updateBranding, updateRoleMenu, updateRoleCrud, updateSetting, canAccess, canCrud }}>
+    <SettingsContext.Provider value={{ settings, loading, updateBranding, updateLogoImage, updateRoleMenu, updateRoleCrud, updateSetting, canAccess, canCrud }}>
       {children}
     </SettingsContext.Provider>
   );

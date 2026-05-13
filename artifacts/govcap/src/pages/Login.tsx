@@ -62,9 +62,13 @@ export default function Login() {
           style={{ backgroundImage: "radial-gradient(circle at 30% 30%, #3b82f6 0%, transparent 50%), radial-gradient(circle at 70% 70%, #8b5cf6 0%, transparent 50%)" }} />
         <div className="relative">
           <div className="flex items-center gap-3 mb-16">
-            <div className="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center">
-              <BarChart3 className="w-5 h-5 text-white" />
-            </div>
+            {settings.logoImage ? (
+              <img src={settings.logoImage} alt="Logo" className="w-10 h-10 rounded-lg object-contain bg-white/10 p-1 flex-shrink-0" />
+            ) : (
+              <div className="w-10 h-10 rounded-lg bg-blue-600 flex items-center justify-center flex-shrink-0">
+                <BarChart3 className="w-5 h-5 text-white" />
+              </div>
+            )}
             <div>
               <p className="text-white font-bold text-lg leading-tight">{settings.branding.appName}</p>
               <p className="text-slate-400 text-sm">{settings.branding.tagline}</p>
@@ -99,9 +103,13 @@ export default function Login() {
       <div className="flex-1 flex items-center justify-center p-6">
         <div className="w-full max-w-md">
           <div className="lg:hidden flex items-center gap-2 mb-8 justify-center">
-            <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center">
-              <BarChart3 className="w-4 h-4 text-white" />
-            </div>
+            {settings.logoImage ? (
+              <img src={settings.logoImage} alt="Logo" className="w-8 h-8 rounded-lg object-contain bg-white/10 p-0.5 flex-shrink-0" />
+            ) : (
+              <div className="w-8 h-8 rounded-lg bg-blue-600 flex items-center justify-center flex-shrink-0">
+                <BarChart3 className="w-4 h-4 text-white" />
+              </div>
+            )}
             <span className="text-white font-bold">{settings.branding.appName}</span>
           </div>
 
