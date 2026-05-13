@@ -32,6 +32,10 @@ export interface Tender {
   aiDraftPack?: string | null;
   /** @nullable */
   awardedBidId?: number | null;
+  /** @nullable */
+  portalRef?: string | null;
+  /** @nullable */
+  portalPublishedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }

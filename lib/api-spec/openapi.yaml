@@ -438,6 +438,108 @@ paths:
               schema:
                 $ref: "#/components/schemas/Tender"
 
+  /projects/{projectId}/tenders/{id}/submit-for-review:
+    post:
+      operationId: submitTenderForReview
+      tags: [tenders]
+      summary: Submit tender for multi-team review (Procurement, Legal, Technical, Finance)
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Tender submitted for review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tender"
+
+  /projects/{projectId}/tenders/{id}/reviews:
+    get:
+      operationId: listTenderReviews
+      tags: [tenders]
+      summary: List team reviews for a tender
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Tender reviews
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TenderReview"
+    post:
+      operationId: submitTenderReview
+      tags: [tenders]
+      summary: Submit a team review decision (approve or reject)
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenderReviewInput"
+      responses:
+        "200":
+          description: Review submitted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenderReview"
+
+  /projects/{projectId}/tenders/{id}/publish-to-portal:
+    post:
+      operationId: publishTenderToPortal
+      tags: [tenders]
+      summary: Publish approved tender to external tender portal
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Tender published to portal
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Tender"
+
   # ── Bids ──────────────────────────────────────────────────────────────────
   /tenders/{tenderId}/bids:
     get:
@@ -1165,6 +1267,11 @@ components:
           type: ["string", "null"]
         awardedBidId:
           type: ["integer", "null"]
+        portalRef:
+          type: ["string", "null"]
+        portalPublishedAt:
+          type: ["string", "null"]
+          format: date-time
         createdAt:
           type: string
           format: date-time
@@ -1222,6 +1329,46 @@ components:
         bidId:
           type: integer
         notes:
+          type: string
+
+    TenderReview:
+      type: object
+      required: [id, tenderId, teamRole, status, createdAt]
+      properties:
+        id:
+          type: integer
+        tenderId:
+          type: integer
+        teamRole:
+          type: string
+          description: "One of: procurement, legal, technical, finance"
+        status:
+          type: string
+          description: "One of: pending, approved, rejected"
+        comments:
+          type: ["string", "null"]
+        reviewedBy:
+          type: ["string", "null"]
+        reviewedAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    TenderReviewInput:
+      type: object
+      required: [teamRole, status]
+      properties:
+        teamRole:
+          type: string
+          description: "One of: procurement, legal, technical, finance"
+        status:
+          type: string
+          description: "One of: approved, rejected"
+        comments:
+          type: string
+        reviewedBy:
           type: string
 
     # ── Bid ───────────────────────────────────────────────────────────────────

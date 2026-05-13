@@ -136,6 +136,10 @@ export interface Tender {
   aiDraftPack?: string | null;
   /** @nullable */
   awardedBidId?: number | null;
+  /** @nullable */
+  portalRef?: string | null;
+  /** @nullable */
+  portalPublishedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -165,6 +169,31 @@ export interface TenderUpdate {
 export interface TenderAward {
   bidId: number;
   notes?: string;
+}
+
+export interface TenderReview {
+  id: number;
+  tenderId: number;
+  /** One of: procurement, legal, technical, finance */
+  teamRole: string;
+  /** One of: pending, approved, rejected */
+  status: string;
+  /** @nullable */
+  comments?: string | null;
+  /** @nullable */
+  reviewedBy?: string | null;
+  /** @nullable */
+  reviewedAt?: string | null;
+  createdAt: string;
+}
+
+export interface TenderReviewInput {
+  /** One of: procurement, legal, technical, finance */
+  teamRole: string;
+  /** One of: approved, rejected */
+  status: string;
+  comments?: string;
+  reviewedBy?: string;
 }
 
 export interface Bid {

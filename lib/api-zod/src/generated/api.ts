@@ -395,6 +395,8 @@ export const ListTendersResponseItem = zod.object({
   evalCriteria: zod.string().nullish(),
   aiDraftPack: zod.string().nullish(),
   awardedBidId: zod.number().nullish(),
+  portalRef: zod.string().nullish(),
+  portalPublishedAt: zod.coerce.date().nullish(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -449,6 +451,8 @@ export const GetTenderResponse = zod.object({
   evalCriteria: zod.string().nullish(),
   aiDraftPack: zod.string().nullish(),
   awardedBidId: zod.number().nullish(),
+  portalRef: zod.string().nullish(),
+  portalPublishedAt: zod.coerce.date().nullish(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -495,6 +499,136 @@ export const UpdateTenderResponse = zod.object({
   evalCriteria: zod.string().nullish(),
   aiDraftPack: zod.string().nullish(),
   awardedBidId: zod.number().nullish(),
+  portalRef: zod.string().nullish(),
+  portalPublishedAt: zod.coerce.date().nullish(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Submit tender for multi-team review (Procurement, Legal, Technical, Finance)
+ */
+export const SubmitTenderForReviewParams = zod.object({
+  projectId: zod.coerce.number(),
+  id: zod.coerce.number(),
+});
+
+export const SubmitTenderForReviewResponse = zod.object({
+  id: zod.number(),
+  projectId: zod.number(),
+  title: zod.string(),
+  procurementMethod: zod
+    .string()
+    .describe(
+      "One of: open_national, open_international, limited, direct, framework",
+    ),
+  status: zod
+    .string()
+    .describe(
+      "One of: draft, internal_review, published, closed, evaluated, awarded, cancelled",
+    ),
+  publishedAt: zod.coerce.date().nullish(),
+  closingDate: zod.coerce.date().nullish(),
+  estimatedValue: zod.number().nullish(),
+  currency: zod.string().nullish(),
+  itbText: zod.string().nullish(),
+  boqText: zod.string().nullish(),
+  evalCriteria: zod.string().nullish(),
+  aiDraftPack: zod.string().nullish(),
+  awardedBidId: zod.number().nullish(),
+  portalRef: zod.string().nullish(),
+  portalPublishedAt: zod.coerce.date().nullish(),
+  createdAt: zod.coerce.date(),
+  updatedAt: zod.coerce.date(),
+});
+
+/**
+ * @summary List team reviews for a tender
+ */
+export const ListTenderReviewsParams = zod.object({
+  projectId: zod.coerce.number(),
+  id: zod.coerce.number(),
+});
+
+export const ListTenderReviewsResponseItem = zod.object({
+  id: zod.number(),
+  tenderId: zod.number(),
+  teamRole: zod
+    .string()
+    .describe("One of: procurement, legal, technical, finance"),
+  status: zod.string().describe("One of: pending, approved, rejected"),
+  comments: zod.string().nullish(),
+  reviewedBy: zod.string().nullish(),
+  reviewedAt: zod.coerce.date().nullish(),
+  createdAt: zod.coerce.date(),
+});
+export const ListTenderReviewsResponse = zod.array(
+  ListTenderReviewsResponseItem,
+);
+
+/**
+ * @summary Submit a team review decision (approve or reject)
+ */
+export const SubmitTenderReviewParams = zod.object({
+  projectId: zod.coerce.number(),
+  id: zod.coerce.number(),
+});
+
+export const SubmitTenderReviewBody = zod.object({
+  teamRole: zod
+    .string()
+    .describe("One of: procurement, legal, technical, finance"),
+  status: zod.string().describe("One of: approved, rejected"),
+  comments: zod.string().optional(),
+  reviewedBy: zod.string().optional(),
+});
+
+export const SubmitTenderReviewResponse = zod.object({
+  id: zod.number(),
+  tenderId: zod.number(),
+  teamRole: zod
+    .string()
+    .describe("One of: procurement, legal, technical, finance"),
+  status: zod.string().describe("One of: pending, approved, rejected"),
+  comments: zod.string().nullish(),
+  reviewedBy: zod.string().nullish(),
+  reviewedAt: zod.coerce.date().nullish(),
+  createdAt: zod.coerce.date(),
+});
+
+/**
+ * @summary Publish approved tender to external tender portal
+ */
+export const PublishTenderToPortalParams = zod.object({
+  projectId: zod.coerce.number(),
+  id: zod.coerce.number(),
+});
+
+export const PublishTenderToPortalResponse = zod.object({
+  id: zod.number(),
+  projectId: zod.number(),
+  title: zod.string(),
+  procurementMethod: zod
+    .string()
+    .describe(
+      "One of: open_national, open_international, limited, direct, framework",
+    ),
+  status: zod
+    .string()
+    .describe(
+      "One of: draft, internal_review, published, closed, evaluated, awarded, cancelled",
+    ),
+  publishedAt: zod.coerce.date().nullish(),
+  closingDate: zod.coerce.date().nullish(),
+  estimatedValue: zod.number().nullish(),
+  currency: zod.string().nullish(),
+  itbText: zod.string().nullish(),
+  boqText: zod.string().nullish(),
+  evalCriteria: zod.string().nullish(),
+  aiDraftPack: zod.string().nullish(),
+  awardedBidId: zod.number().nullish(),
+  portalRef: zod.string().nullish(),
+  portalPublishedAt: zod.coerce.date().nullish(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -655,6 +789,8 @@ export const AwardTenderResponse = zod.object({
   evalCriteria: zod.string().nullish(),
   aiDraftPack: zod.string().nullish(),
   awardedBidId: zod.number().nullish(),
+  portalRef: zod.string().nullish(),
+  portalPublishedAt: zod.coerce.date().nullish(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });

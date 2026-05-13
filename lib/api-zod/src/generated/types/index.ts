@@ -44,4 +44,6 @@ export * from "./stageAdvance";
 export * from "./tender";
 export * from "./tenderAward";
 export * from "./tenderInput";
+export * from "./tenderReview";
+export * from "./tenderReviewInput";
 export * from "./tenderUpdate";

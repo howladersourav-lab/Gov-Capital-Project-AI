@@ -17,6 +17,8 @@ export const tendersTable = pgTable("tenders", {
   evalCriteria: text("eval_criteria"),
   aiDraftPack: text("ai_draft_pack"),
   awardedBidId: integer("awarded_bid_id"),
+  portalRef: text("portal_ref"),
+  portalPublishedAt: timestamp("portal_published_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow().$onUpdate(() => new Date()),
 });

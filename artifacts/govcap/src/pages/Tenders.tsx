@@ -1,21 +1,29 @@
 import { useState } from "react";
 import { useParams, Link } from "wouter";
-import { useListTenders, useGetProject, useCreateTender, useUpdateTender, getListTendersQueryKey, getGetProjectQueryKey } from "@workspace/api-client-react";
+import {
+  useListTenders, useGetProject, useCreateTender, useUpdateTender,
+  useSubmitTenderForReview, useListTenderReviews, useSubmitTenderReview, usePublishTenderToPortal,
+  getListTendersQueryKey, getGetProjectQueryKey, getListTenderReviewsQueryKey,
+} from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Plus, FileText, ChevronRight } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { ArrowLeft, Plus, FileText, ChevronRight, Send, CheckCircle2, XCircle, Clock, Globe, ExternalLink, RefreshCw } from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/StatusBadge";
+import { AiDraftPanel } from "@/components/AiDraftPanel";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useToast } from "@/hooks/use-toast";
 import { formatDistanceToNow } from "date-fns";
+import { cn } from "@/lib/utils";
 
 const tenderSchema = z.object({
   title: z.string().min(3),
@@ -26,17 +34,280 @@ const tenderSchema = z.object({
 });
 type TenderForm = z.infer<typeof tenderSchema>;
 
+const reviewSchema = z.object({
+  teamRole: z.string().min(1),
+  status: z.enum(["approved", "rejected"]),
+  reviewedBy: z.string().min(1, "Your name is required"),
+  comments: z.string().optional(),
+});
+type ReviewForm = z.infer<typeof reviewSchema>;
+
+const TEAMS = [
+  { role: "procurement", label: "Procurement", icon: "📋" },
+  { role: "legal", label: "Legal", icon: "⚖️" },
+  { role: "technical", label: "Technical", icon: "🔧" },
+  { role: "finance", label: "Finance", icon: "💰" },
+] as const;
+
+function ReviewStatusIcon({ status }: { status: string }) {
+  if (status === "approved") return <CheckCircle2 className="w-5 h-5 text-green-600" />;
+  if (status === "rejected") return <XCircle className="w-5 h-5 text-red-600" />;
+  return <Clock className="w-5 h-5 text-amber-500" />;
+}
+
+function TenderReviewDialog({ tenderId, projectId, tenderTitle, currentStatus }: {
+  tenderId: number;
+  projectId: number;
+  tenderTitle: string;
+  currentStatus: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [activeTeam, setActiveTeam] = useState<string | null>(null);
+  const qc = useQueryClient();
+  const { toast } = useToast();
+
+  const { data: reviews, isLoading } = useListTenderReviews(projectId, tenderId, { query: { enabled: open, queryKey: getListTenderReviewsQueryKey(projectId, tenderId) } });
+  const submitReview = useSubmitTenderReview();
+  const publishToPortal = usePublishTenderToPortal();
+
+  const form = useForm<ReviewForm>({
+    resolver: zodResolver(reviewSchema),
+    defaultValues: { teamRole: "", status: "approved", reviewedBy: "", comments: "" },
+  });
+
+  const allApproved = (reviews ?? []).length === 4 && (reviews ?? []).every(r => r.status === "approved");
+  const approvedCount = (reviews ?? []).filter(r => r.status === "approved").length;
+
+  const handleReviewSubmit = (data: ReviewForm) => {
+    submitReview.mutate(
+      { projectId, id: tenderId, data },
+      {
+        onSuccess: (result) => {
+          toast({
+            title: data.status === "approved" ? "Review approved" : "Review rejected",
+            description: data.status === "approved" ? `${data.teamRole} team approved the tender.` : `${data.teamRole} team rejected the tender. It has been returned to draft.`,
+          });
+          qc.invalidateQueries({ queryKey: getListTenderReviewsQueryKey(projectId, tenderId) });
+          qc.invalidateQueries({ queryKey: getListTendersQueryKey(projectId) });
+          setActiveTeam(null);
+          form.reset();
+          if (result.status === "rejected") setOpen(false);
+        },
+        onError: () => toast({ title: "Error", description: "Failed to submit review", variant: "destructive" }),
+      }
+    );
+  };
+
+  const handlePublish = () => {
+    publishToPortal.mutate(
+      { projectId, id: tenderId },
+      {
+        onSuccess: (t) => {
+          toast({
+            title: "Published to external portal",
+            description: `Tender is now live. Reference: ${t.portalRef}`,
+          });
+          qc.invalidateQueries({ queryKey: getListTendersQueryKey(projectId) });
+          setOpen(false);
+        },
+        onError: () => toast({ title: "Error", description: "Failed to publish tender", variant: "destructive" }),
+      }
+    );
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        {currentStatus === "approved" ? (
+          <Button size="sm" className="gap-1.5 bg-teal-700 hover:bg-teal-800" data-testid={`button-review-${tenderId}`}>
+            <Globe className="w-3.5 h-3.5" />
+            Publish
+          </Button>
+        ) : (
+          <Button size="sm" variant="outline" data-testid={`button-review-${tenderId}`}>
+            Review Status
+          </Button>
+        )}
+      </DialogTrigger>
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="text-base">Multi-Team Review — {tenderTitle}</DialogTitle>
+        </DialogHeader>
+
+        {isLoading ? (
+          <div className="space-y-3">{[...Array(4)].map((_, i) => <Skeleton key={i} className="h-20 w-full" />)}</div>
+        ) : (
+          <div className="space-y-4">
+            {/* Progress bar */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">Approval progress</span>
+                <span className="font-semibold">{approvedCount} / 4 teams approved</span>
+              </div>
+              <div className="w-full bg-muted rounded-full h-2">
+                <div
+                  className={cn("h-2 rounded-full transition-all", approvedCount === 4 ? "bg-green-600" : "bg-primary")}
+                  style={{ width: `${(approvedCount / 4) * 100}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Team review cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {TEAMS.map(({ role, label, icon }) => {
+                const review = (reviews ?? []).find(r => r.teamRole === role);
+                const status = review?.status ?? "pending";
+                const isExpanded = activeTeam === role;
+
+                return (
+                  <Card key={role} className={cn(
+                    "border transition-colors",
+                    status === "approved" && "border-green-300 dark:border-green-700 bg-green-50/40 dark:bg-green-950/20",
+                    status === "rejected" && "border-red-300 dark:border-red-700 bg-red-50/40 dark:bg-red-950/20",
+                    status === "pending" && "border-border",
+                  )}>
+                    <CardHeader className="pb-2 pt-3 px-4">
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="text-lg">{icon}</span>
+                          <CardTitle className="text-sm font-semibold">{label}</CardTitle>
+                        </div>
+                        <ReviewStatusIcon status={status} />
+                      </div>
+                    </CardHeader>
+                    <CardContent className="px-4 pb-3 space-y-2">
+                      {status === "pending" ? (
+                        <>
+                          <p className="text-xs text-muted-foreground">Awaiting review</p>
+                          {isExpanded ? (
+                            <Form {...form}>
+                              <form onSubmit={form.handleSubmit(handleReviewSubmit)} className="space-y-2">
+                                <input type="hidden" {...form.register("teamRole")} value={role} />
+                                <FormField control={form.control} name="reviewedBy" render={({ field }) => (
+                                  <FormItem>
+                                    <FormControl><Input placeholder="Your name" className="h-8 text-xs" {...field} /></FormControl>
+                                    <FormMessage className="text-xs" />
+                                  </FormItem>
+                                )} />
+                                <FormField control={form.control} name="comments" render={({ field }) => (
+                                  <FormItem>
+                                    <FormControl><Textarea placeholder="Comments (optional)" rows={2} className="text-xs resize-none" {...field} /></FormControl>
+                                  </FormItem>
+                                )} />
+                                <div className="flex gap-2">
+                                  <Button
+                                    type="submit"
+                                    size="sm"
+                                    className="h-7 px-3 text-xs bg-green-700 hover:bg-green-800 flex-1"
+                                    onClick={() => form.setValue("status", "approved")}
+                                    disabled={submitReview.isPending}
+                                    data-testid={`button-approve-${role}`}
+                                  >
+                                    <CheckCircle2 className="w-3 h-3 mr-1" />
+                                    Approve
+                                  </Button>
+                                  <Button
+                                    type="submit"
+                                    size="sm"
+                                    variant="destructive"
+                                    className="h-7 px-3 text-xs flex-1"
+                                    onClick={() => form.setValue("status", "rejected")}
+                                    disabled={submitReview.isPending}
+                                    data-testid={`button-reject-${role}`}
+                                  >
+                                    <XCircle className="w-3 h-3 mr-1" />
+                                    Reject
+                                  </Button>
+                                </div>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-6 text-xs w-full"
+                                  onClick={() => { setActiveTeam(null); form.reset(); }}
+                                >
+                                  Cancel
+                                </Button>
+                              </form>
+                            </Form>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs w-full"
+                              onClick={() => { setActiveTeam(role); form.setValue("teamRole", role); }}
+                              data-testid={`button-submit-review-${role}`}
+                            >
+                              Submit Decision
+                            </Button>
+                          )}
+                        </>
+                      ) : (
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <Badge variant="outline" className={cn("text-xs", status === "approved" ? "border-green-400 text-green-700" : "border-red-400 text-red-700")}>
+                              {status === "approved" ? "Approved" : "Rejected"}
+                            </Badge>
+                            {review?.reviewedBy && <span className="text-xs text-muted-foreground">by {review.reviewedBy}</span>}
+                          </div>
+                          {review?.reviewedAt && (
+                            <p className="text-xs text-muted-foreground">{formatDistanceToNow(new Date(review.reviewedAt), { addSuffix: true })}</p>
+                          )}
+                          {review?.comments && <p className="text-xs italic text-foreground/70">"{review.comments}"</p>}
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                );
+              })}
+            </div>
+
+            {/* Publish to portal */}
+            {allApproved && (
+              <div className="rounded-lg border border-green-300 dark:border-green-700 bg-green-50 dark:bg-green-950/30 p-4 space-y-3">
+                <div className="flex items-start gap-2">
+                  <CheckCircle2 className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
+                  <div>
+                    <p className="text-sm font-semibold text-green-800 dark:text-green-300">All 4 teams approved</p>
+                    <p className="text-xs text-green-700 dark:text-green-400 mt-0.5">This tender pack is cleared for external publication. Publishing will generate a portal reference number and make the tender live for vendor submissions.</p>
+                  </div>
+                </div>
+                <Button
+                  className="w-full gap-2 bg-teal-700 hover:bg-teal-800"
+                  onClick={handlePublish}
+                  disabled={publishToPortal.isPending}
+                  data-testid="button-publish-to-portal"
+                >
+                  <Globe className="w-4 h-4" />
+                  {publishToPortal.isPending ? "Publishing..." : "Publish to External Tender Portal"}
+                </Button>
+              </div>
+            )}
+
+            {currentStatus === "draft" && (reviews ?? []).some(r => r.status === "rejected") && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-3">
+                <p className="text-xs text-amber-800 dark:text-amber-300 font-medium">Tender returned to draft due to rejection. Revise the tender pack and re-submit for review.</p>
+              </div>
+            )}
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function Tenders() {
   const { id } = useParams<{ id: string }>();
   const projectId = parseInt(id, 10);
   const qc = useQueryClient();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
+  const [viewAiDraft, setViewAiDraft] = useState<number | null>(null);
 
   const { data: project } = useGetProject(projectId, { query: { enabled: !!projectId, queryKey: getGetProjectQueryKey(projectId) } });
   const { data: tenders, isLoading } = useListTenders(projectId);
   const createTender = useCreateTender();
-  const updateTender = useUpdateTender();
+  const submitForReview = useSubmitTenderForReview();
 
   const form = useForm<TenderForm>({
     resolver: zodResolver(tenderSchema),
@@ -48,7 +319,7 @@ export default function Tenders() {
       { projectId, data: { ...data, estimatedValue: data.estimatedValue } },
       {
         onSuccess: () => {
-          toast({ title: "Tender created", description: "AI draft pack generated." });
+          toast({ title: "Tender created", description: "AI draft pack generated from project documents." });
           qc.invalidateQueries({ queryKey: getListTendersQueryKey(projectId) });
           setOpen(false);
           form.reset();
@@ -58,13 +329,17 @@ export default function Tenders() {
     );
   };
 
-  const handlePublish = (tenderId: number) => {
-    updateTender.mutate(
-      { projectId, id: tenderId, data: { status: "published" } },
+  const handleSubmitForReview = (tenderId: number) => {
+    submitForReview.mutate(
+      { projectId, id: tenderId },
       {
         onSuccess: () => {
-          toast({ title: "Tender published", description: "Tender is now live on the government portal." });
+          toast({ title: "Submitted for review", description: "Tender sent to Procurement, Legal, Technical, and Finance teams." });
           qc.invalidateQueries({ queryKey: getListTendersQueryKey(projectId) });
+        },
+        onError: (e: unknown) => {
+          const msg = e && typeof e === "object" && "message" in e ? String((e as { message: string }).message) : "Failed to submit for review";
+          toast({ title: "Error", description: msg, variant: "destructive" });
         },
       }
     );
@@ -82,7 +357,7 @@ export default function Tenders() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-xl font-bold text-foreground">Tenders</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">AI-drafted procurement packages for this project</p>
+          <p className="text-sm text-muted-foreground mt-0.5">AI-drafted procurement packages — reviewed by Procurement, Legal, Technical & Finance before portal publication</p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
@@ -164,16 +439,16 @@ export default function Tenders() {
         <div className="space-y-3">{[...Array(3)].map((_, i) => <Skeleton key={i} className="h-24 w-full" />)}</div>
       ) : (tenders ?? []).length === 0 ? (
         <Card>
-          <CardContent className="py-16 flex flex-col items-center">
-            <FileText className="w-10 h-10 text-muted-foreground/40 mb-3" />
+          <CardContent className="py-16 flex flex-col items-center gap-2">
+            <FileText className="w-10 h-10 text-muted-foreground/40" />
             <p className="text-sm text-muted-foreground">No tenders yet. Create one to generate an AI draft pack.</p>
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {(tenders ?? []).map(tender => (
             <Card key={tender.id} data-testid={`card-tender-${tender.id}`}>
-              <CardContent className="py-4 px-5">
+              <CardContent className="py-4 px-5 space-y-3">
                 <div className="flex items-start gap-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 mb-1">
@@ -184,22 +459,105 @@ export default function Tenders() {
                       <span className="capitalize">{tender.procurementMethod?.replace(/_/g, " ")}</span>
                       {tender.estimatedValue && <span>{tender.currency} {(Number(tender.estimatedValue) / 1e6).toFixed(2)}M</span>}
                       {tender.closingDate && <span>Closes: {new Date(tender.closingDate).toLocaleDateString()}</span>}
+                      {tender.portalRef && (
+                        <span className="flex items-center gap-1 text-teal-700 dark:text-teal-400 font-medium">
+                          <ExternalLink className="w-3 h-3" />
+                          Ref: {tender.portalRef}
+                        </span>
+                      )}
                     </div>
                   </div>
+
                   <div className="flex items-center gap-2 flex-shrink-0">
+                    {/* Draft: Submit for Review */}
                     {tender.status === "draft" && (
-                      <Button size="sm" variant="outline" data-testid={`button-publish-${tender.id}`} onClick={() => handlePublish(tender.id)} disabled={updateTender.isPending}>
-                        Publish
+                      <Button
+                        size="sm"
+                        className="gap-1.5"
+                        data-testid={`button-submit-review-${tender.id}`}
+                        onClick={() => handleSubmitForReview(tender.id)}
+                        disabled={submitForReview.isPending}
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                        Submit for Review
                       </Button>
                     )}
+
+                    {/* Under Review or Approved: open review dialog */}
+                    {(tender.status === "under_review" || tender.status === "approved") && (
+                      <TenderReviewDialog
+                        tenderId={tender.id}
+                        projectId={projectId}
+                        tenderTitle={tender.title}
+                        currentStatus={tender.status}
+                      />
+                    )}
+
+                    {/* Published: show refresh for bids */}
+                    {tender.status === "published" && (
+                      <span className="text-xs text-teal-700 dark:text-teal-400 font-medium flex items-center gap-1">
+                        <Globe className="w-3.5 h-3.5" />
+                        Live on portal
+                      </span>
+                    )}
+
+                    {/* View AI draft */}
+                    {tender.aiDraftPack && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-xs"
+                        onClick={() => setViewAiDraft(viewAiDraft === tender.id ? null : tender.id)}
+                        data-testid={`button-ai-draft-${tender.id}`}
+                      >
+                        AI Draft
+                      </Button>
+                    )}
+
                     <Link href={`/tenders/${tender.id}`}>
                       <Button size="sm" variant="ghost" data-testid={`button-view-tender-${tender.id}`} className="gap-1">
-                        View
+                        Bids
                         <ChevronRight className="w-3.5 h-3.5" />
                       </Button>
                     </Link>
                   </div>
                 </div>
+
+                {/* Inline review progress for under_review tenders */}
+                {tender.status === "under_review" && (
+                  <div className="pt-1 border-t border-border">
+                    <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                      <RefreshCw className="w-3 h-3 animate-spin" />
+                      Awaiting review from Procurement · Legal · Technical · Finance teams
+                    </p>
+                  </div>
+                )}
+
+                {/* Approved banner */}
+                {tender.status === "approved" && (
+                  <div className="pt-1 border-t border-border flex items-center gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-green-600" />
+                    <p className="text-xs text-green-700 dark:text-green-400 font-medium">All teams approved — ready for portal publication</p>
+                  </div>
+                )}
+
+                {/* Published portal info */}
+                {tender.status === "published" && tender.portalRef && (
+                  <div className="pt-1 border-t border-border flex items-center gap-2">
+                    <Globe className="w-3.5 h-3.5 text-teal-600" />
+                    <p className="text-xs text-teal-700 dark:text-teal-400">
+                      Published to external portal · Ref: <span className="font-mono font-bold">{tender.portalRef}</span>
+                      {tender.portalPublishedAt && <span className="ml-1 text-muted-foreground">({formatDistanceToNow(new Date(tender.portalPublishedAt), { addSuffix: true })})</span>}
+                    </p>
+                  </div>
+                )}
+
+                {/* Expanded AI Draft */}
+                {viewAiDraft === tender.id && tender.aiDraftPack && (
+                  <div className="pt-2">
+                    <AiDraftPanel content={tender.aiDraftPack} label="AI-Drafted Tender Pack" />
+                  </div>
+                )}
               </CardContent>
             </Card>
           ))}

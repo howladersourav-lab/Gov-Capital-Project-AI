@@ -53,6 +53,8 @@ import type {
   Tender,
   TenderAward,
   TenderInput,
+  TenderReview,
+  TenderReviewInput,
   TenderUpdate,
 } from "./api.schemas";
 
@@ -1638,6 +1640,356 @@ export const useUpdateTender = <
   TContext
 > => {
   return useMutation(getUpdateTenderMutationOptions(options));
+};
+
+/**
+ * @summary Submit tender for multi-team review (Procurement, Legal, Technical, Finance)
+ */
+export const getSubmitTenderForReviewUrl = (projectId: number, id: number) => {
+  return `/api/projects/${projectId}/tenders/${id}/submit-for-review`;
+};
+
+export const submitTenderForReview = async (
+  projectId: number,
+  id: number,
+  options?: RequestInit,
+): Promise<Tender> => {
+  return customFetch<Tender>(getSubmitTenderForReviewUrl(projectId, id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getSubmitTenderForReviewMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof submitTenderForReview>>,
+    TError,
+    { projectId: number; id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof submitTenderForReview>>,
+  TError,
+  { projectId: number; id: number },
+  TContext
+> => {
+  const mutationKey = ["submitTenderForReview"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof submitTenderForReview>>,
+    { projectId: number; id: number }
+  > = (props) => {
+    const { projectId, id } = props ?? {};
+
+    return submitTenderForReview(projectId, id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SubmitTenderForReviewMutationResult = NonNullable<
+  Awaited<ReturnType<typeof submitTenderForReview>>
+>;
+
+export type SubmitTenderForReviewMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Submit tender for multi-team review (Procurement, Legal, Technical, Finance)
+ */
+export const useSubmitTenderForReview = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof submitTenderForReview>>,
+    TError,
+    { projectId: number; id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof submitTenderForReview>>,
+  TError,
+  { projectId: number; id: number },
+  TContext
+> => {
+  return useMutation(getSubmitTenderForReviewMutationOptions(options));
+};
+
+/**
+ * @summary List team reviews for a tender
+ */
+export const getListTenderReviewsUrl = (projectId: number, id: number) => {
+  return `/api/projects/${projectId}/tenders/${id}/reviews`;
+};
+
+export const listTenderReviews = async (
+  projectId: number,
+  id: number,
+  options?: RequestInit,
+): Promise<TenderReview[]> => {
+  return customFetch<TenderReview[]>(getListTenderReviewsUrl(projectId, id), {
+    ...options,
+    method: "GET",
+  });
+};
+
+export const getListTenderReviewsQueryKey = (projectId: number, id: number) => {
+  return [`/api/projects/${projectId}/tenders/${id}/reviews`] as const;
+};
+
+export const getListTenderReviewsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listTenderReviews>>,
+  TError = ErrorType<unknown>,
+>(
+  projectId: number,
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listTenderReviews>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListTenderReviewsQueryKey(projectId, id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listTenderReviews>>
+  > = ({ signal }) =>
+    listTenderReviews(projectId, id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!(projectId && id),
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listTenderReviews>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListTenderReviewsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listTenderReviews>>
+>;
+export type ListTenderReviewsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List team reviews for a tender
+ */
+
+export function useListTenderReviews<
+  TData = Awaited<ReturnType<typeof listTenderReviews>>,
+  TError = ErrorType<unknown>,
+>(
+  projectId: number,
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listTenderReviews>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListTenderReviewsQueryOptions(projectId, id, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Submit a team review decision (approve or reject)
+ */
+export const getSubmitTenderReviewUrl = (projectId: number, id: number) => {
+  return `/api/projects/${projectId}/tenders/${id}/reviews`;
+};
+
+export const submitTenderReview = async (
+  projectId: number,
+  id: number,
+  tenderReviewInput: TenderReviewInput,
+  options?: RequestInit,
+): Promise<TenderReview> => {
+  return customFetch<TenderReview>(getSubmitTenderReviewUrl(projectId, id), {
+    ...options,
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(tenderReviewInput),
+  });
+};
+
+export const getSubmitTenderReviewMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof submitTenderReview>>,
+    TError,
+    { projectId: number; id: number; data: BodyType<TenderReviewInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof submitTenderReview>>,
+  TError,
+  { projectId: number; id: number; data: BodyType<TenderReviewInput> },
+  TContext
+> => {
+  const mutationKey = ["submitTenderReview"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof submitTenderReview>>,
+    { projectId: number; id: number; data: BodyType<TenderReviewInput> }
+  > = (props) => {
+    const { projectId, id, data } = props ?? {};
+
+    return submitTenderReview(projectId, id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type SubmitTenderReviewMutationResult = NonNullable<
+  Awaited<ReturnType<typeof submitTenderReview>>
+>;
+export type SubmitTenderReviewMutationBody = BodyType<TenderReviewInput>;
+export type SubmitTenderReviewMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Submit a team review decision (approve or reject)
+ */
+export const useSubmitTenderReview = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof submitTenderReview>>,
+    TError,
+    { projectId: number; id: number; data: BodyType<TenderReviewInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof submitTenderReview>>,
+  TError,
+  { projectId: number; id: number; data: BodyType<TenderReviewInput> },
+  TContext
+> => {
+  return useMutation(getSubmitTenderReviewMutationOptions(options));
+};
+
+/**
+ * @summary Publish approved tender to external tender portal
+ */
+export const getPublishTenderToPortalUrl = (projectId: number, id: number) => {
+  return `/api/projects/${projectId}/tenders/${id}/publish-to-portal`;
+};
+
+export const publishTenderToPortal = async (
+  projectId: number,
+  id: number,
+  options?: RequestInit,
+): Promise<Tender> => {
+  return customFetch<Tender>(getPublishTenderToPortalUrl(projectId, id), {
+    ...options,
+    method: "POST",
+  });
+};
+
+export const getPublishTenderToPortalMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof publishTenderToPortal>>,
+    TError,
+    { projectId: number; id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof publishTenderToPortal>>,
+  TError,
+  { projectId: number; id: number },
+  TContext
+> => {
+  const mutationKey = ["publishTenderToPortal"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof publishTenderToPortal>>,
+    { projectId: number; id: number }
+  > = (props) => {
+    const { projectId, id } = props ?? {};
+
+    return publishTenderToPortal(projectId, id, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type PublishTenderToPortalMutationResult = NonNullable<
+  Awaited<ReturnType<typeof publishTenderToPortal>>
+>;
+
+export type PublishTenderToPortalMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Publish approved tender to external tender portal
+ */
+export const usePublishTenderToPortal = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof publishTenderToPortal>>,
+    TError,
+    { projectId: number; id: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof publishTenderToPortal>>,
+  TError,
+  { projectId: number; id: number },
+  TContext
+> => {
+  return useMutation(getPublishTenderToPortalMutationOptions(options));
 };
 
 /**

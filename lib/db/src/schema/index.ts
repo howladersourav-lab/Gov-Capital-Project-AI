@@ -11,3 +11,4 @@ export * from "./users";
 export * from "./master-data";
 export * from "./app-settings";
 export * from "./project-documents";
+export * from "./tender-reviews";
