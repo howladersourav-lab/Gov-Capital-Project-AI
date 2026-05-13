@@ -18,11 +18,65 @@ export interface RoleMenuConfig {
   settings: UserRole[];
 }
 
+export type CrudOp = "create" | "read" | "update" | "delete";
+
+export interface CrudEntry {
+  create: UserRole[];
+  read: UserRole[];
+  update: UserRole[];
+  delete: UserRole[];
+}
+
+export interface RoleCrudConfig {
+  projects: CrudEntry;
+  approvals: CrudEntry;
+  tenders: CrudEntry;
+  bids: CrudEntry;
+  reviews: CrudEntry;
+}
+
 export interface AppSettings {
   branding: AppBranding;
   roleMenuAccess: RoleMenuConfig;
+  roleCrudAccess: RoleCrudConfig;
   defaultCurrency: string;
 }
+
+const ALL: UserRole[] = ["admin", "project_manager", "procurement_officer", "finance_officer", "auditor"];
+const NO_AUDITOR: UserRole[] = ["admin", "project_manager", "procurement_officer", "finance_officer"];
+
+const DEFAULT_CRUD: RoleCrudConfig = {
+  projects: {
+    create: ["admin", "project_manager"],
+    read: ALL,
+    update: ["admin", "project_manager"],
+    delete: ["admin"],
+  },
+  approvals: {
+    create: ["admin", "finance_officer"],
+    read: ALL,
+    update: ["admin", "finance_officer"],
+    delete: ["admin"],
+  },
+  tenders: {
+    create: ["admin", "procurement_officer"],
+    read: ALL,
+    update: ["admin", "procurement_officer"],
+    delete: ["admin"],
+  },
+  bids: {
+    create: ["admin", "procurement_officer"],
+    read: NO_AUDITOR,
+    update: ["admin", "procurement_officer"],
+    delete: ["admin"],
+  },
+  reviews: {
+    create: ["admin", "project_manager", "finance_officer"],
+    read: ALL,
+    update: ["admin", "project_manager", "finance_officer"],
+    delete: ["admin"],
+  },
+};
 
 const DEFAULT_SETTINGS: AppSettings = {
   branding: {
@@ -38,6 +92,7 @@ const DEFAULT_SETTINGS: AppSettings = {
     masterData: ["admin"],
     settings: ["admin"],
   },
+  roleCrudAccess: DEFAULT_CRUD,
   defaultCurrency: "INR",
 };
 
@@ -56,8 +111,10 @@ interface SettingsContextValue {
   loading: boolean;
   updateBranding: (b: Partial<AppBranding>) => Promise<void>;
   updateRoleMenu: (r: Partial<RoleMenuConfig>) => Promise<void>;
+  updateRoleCrud: (module: keyof RoleCrudConfig, op: CrudOp, roles: UserRole[]) => Promise<void>;
   updateSetting: (key: string, value: string) => Promise<void>;
   canAccess: (menu: keyof RoleMenuConfig, role: UserRole | null | undefined) => boolean;
+  canCrud: (module: keyof RoleCrudConfig, op: CrudOp, role: UserRole | null | undefined) => boolean;
 }
 
 const SettingsContext = createContext<SettingsContextValue | null>(null);
@@ -76,6 +133,18 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
         }
         if (raw.roleMenuAccess) {
           try { merged.roleMenuAccess = { ...DEFAULT_SETTINGS.roleMenuAccess, ...JSON.parse(raw.roleMenuAccess) }; } catch {}
+        }
+        if (raw.roleCrudAccess) {
+          try {
+            const parsed = JSON.parse(raw.roleCrudAccess);
+            merged.roleCrudAccess = {
+              projects: { ...DEFAULT_CRUD.projects, ...parsed.projects },
+              approvals: { ...DEFAULT_CRUD.approvals, ...parsed.approvals },
+              tenders: { ...DEFAULT_CRUD.tenders, ...parsed.tenders },
+              bids: { ...DEFAULT_CRUD.bids, ...parsed.bids },
+              reviews: { ...DEFAULT_CRUD.reviews, ...parsed.reviews },
+            };
+          } catch {}
         }
         if (raw.defaultCurrency) merged.defaultCurrency = raw.defaultCurrency;
         setSettings(merged);
@@ -96,6 +165,15 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     setSettings(s => ({ ...s, roleMenuAccess: next }));
   }, [settings]);
 
+  const updateRoleCrud = useCallback(async (module: keyof RoleCrudConfig, op: CrudOp, roles: UserRole[]) => {
+    const next: RoleCrudConfig = {
+      ...settings.roleCrudAccess,
+      [module]: { ...settings.roleCrudAccess[module], [op]: roles },
+    };
+    await fetch(`${BASE}/api/settings/roleCrudAccess`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value: JSON.stringify(next) }) });
+    setSettings(s => ({ ...s, roleCrudAccess: next }));
+  }, [settings]);
+
   const updateSetting = useCallback(async (key: string, value: string) => {
     await fetch(`${BASE}/api/settings/${key}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value }) });
     setSettings(s => {
@@ -109,8 +187,13 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     return settings.roleMenuAccess[menu]?.includes(role) ?? false;
   }, [settings]);
 
+  const canCrud = useCallback((module: keyof RoleCrudConfig, op: CrudOp, role: UserRole | null | undefined) => {
+    if (!role) return false;
+    return settings.roleCrudAccess[module]?.[op]?.includes(role) ?? false;
+  }, [settings]);
+
   return (
-    <SettingsContext.Provider value={{ settings, loading, updateBranding, updateRoleMenu, updateSetting, canAccess }}>
+    <SettingsContext.Provider value={{ settings, loading, updateBranding, updateRoleMenu, updateRoleCrud, updateSetting, canAccess, canCrud }}>
       {children}
     </SettingsContext.Provider>
   );

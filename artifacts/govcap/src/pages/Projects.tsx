@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
-import { useListProjects, useCreateProject, getListProjectsQueryKey } from "@workspace/api-client-react";
+import { useListProjects, useCreateProject, useDeleteProject, getListProjectsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus, Search, FolderKanban, ChevronRight } from "lucide-react";
+import { Plus, Search, FolderKanban, ChevronRight, Trash2, AlertTriangle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,8 @@ import { z } from "zod";
 import { StatusBadge, RiskBadge, FundingBadge } from "@/components/StatusBadge";
 import { useToast } from "@/hooks/use-toast";
 import { formatDistanceToNow } from "date-fns";
+import { useAuth } from "@/contexts/AuthContext";
+import { useSettings } from "@/contexts/SettingsContext";
 
 const createSchema = z.object({
   title: z.string().min(3, "Title must be at least 3 characters"),
@@ -23,7 +25,7 @@ const createSchema = z.object({
   implementingAgency: z.string().min(2, "Agency name required"),
   sector: z.string().optional(),
   estimatedCost: z.coerce.number().positive("Must be a positive number"),
-  currency: z.string().default("USD"),
+  currency: z.string().default("INR"),
   location: z.string().optional(),
   description: z.string().optional(),
 });
@@ -38,7 +40,7 @@ function CreateProjectDialog() {
 
   const form = useForm<CreateForm>({
     resolver: zodResolver(createSchema),
-    defaultValues: { title: "", fundingSource: "", implementingAgency: "", sector: "", estimatedCost: 0, currency: "USD", location: "", description: "" },
+    defaultValues: { title: "", fundingSource: "", implementingAgency: "", sector: "", estimatedCost: 0, currency: "INR", location: "", description: "" },
   });
 
   const onSubmit = (data: CreateForm) => {
@@ -154,11 +156,13 @@ function CreateProjectDialog() {
                       </SelectTrigger>
                     </FormControl>
                     <SelectContent>
+                      <SelectItem value="INR">INR</SelectItem>
                       <SelectItem value="USD">USD</SelectItem>
                       <SelectItem value="EUR">EUR</SelectItem>
                       <SelectItem value="GBP">GBP</SelectItem>
                       <SelectItem value="NGN">NGN</SelectItem>
                       <SelectItem value="KES">KES</SelectItem>
+                      <SelectItem value="GHS">GHS</SelectItem>
                     </SelectContent>
                   </Select>
                   <FormMessage />
@@ -185,11 +189,77 @@ function CreateProjectDialog() {
   );
 }
 
+function DeleteProjectDialog({ projectId, projectTitle, onDeleted }: { projectId: number; projectTitle: string; onDeleted: () => void }) {
+  const [open, setOpen] = useState(false);
+  const { toast } = useToast();
+  const del = useDeleteProject();
+
+  function handleDelete(e: React.MouseEvent) {
+    e.preventDefault();
+    e.stopPropagation();
+    del.mutate(
+      { id: projectId },
+      {
+        onSuccess: () => {
+          toast({ title: "Project deleted", description: `"${projectTitle}" has been permanently removed.` });
+          setOpen(false);
+          onDeleted();
+        },
+        onError: () => toast({ title: "Error", description: "Failed to delete project.", variant: "destructive" }),
+      }
+    );
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <button
+          data-testid={`button-delete-project-${projectId}`}
+          onClick={e => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}
+          className="p-1.5 rounded-md text-muted-foreground hover:text-red-600 hover:bg-red-50 transition-colors flex-shrink-0"
+          title="Delete project"
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
+      </DialogTrigger>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-red-600">
+            <AlertTriangle className="w-5 h-5" />
+            Delete Project
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Are you sure you want to permanently delete <span className="font-semibold text-foreground">"{projectTitle}"</span>?
+            This will remove all associated data including approvals, tenders, bids, and reviews.
+            <span className="block mt-2 font-medium text-red-600">This action cannot be undone.</span>
+          </p>
+          <div className="flex gap-3 justify-end pt-2">
+            <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+            <Button
+              variant="destructive"
+              disabled={del.isPending}
+              onClick={handleDelete}
+              data-testid={`button-confirm-delete-${projectId}`}
+            >
+              {del.isPending ? "Deleting..." : "Delete Project"}
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function Projects() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [stageFilter, setStageFilter] = useState("all");
   const [fundingFilter, setFundingFilter] = useState("all");
+  const { user } = useAuth();
+  const { canCrud } = useSettings();
+  const qc = useQueryClient();
 
   const params: Record<string, string> = {};
   if (search) params.search = search;
@@ -199,6 +269,10 @@ export default function Projects() {
 
   const { data: projects, isLoading } = useListProjects(Object.keys(params).length ? params : undefined);
 
+  const role = user?.role ?? null;
+  const canCreate = canCrud("projects", "create", role);
+  const canDelete = canCrud("projects", "delete", role);
+
   return (
     <div className="space-y-5 max-w-7xl mx-auto">
       <div className="flex items-center justify-between flex-wrap gap-3">
@@ -206,7 +280,7 @@ export default function Projects() {
           <h1 className="text-2xl font-bold text-foreground">Capital Projects</h1>
           <p className="text-sm text-muted-foreground mt-0.5">All projects across the portfolio lifecycle</p>
         </div>
-        <CreateProjectDialog />
+        {canCreate && <CreateProjectDialog />}
       </div>
 
       {/* Filters */}
@@ -305,6 +379,13 @@ export default function Projects() {
                         {formatDistanceToNow(new Date(project.createdAt), { addSuffix: true })}
                       </span>
                     </div>
+                    {canDelete && (
+                      <DeleteProjectDialog
+                        projectId={project.id}
+                        projectTitle={project.title}
+                        onDeleted={() => qc.invalidateQueries({ queryKey: getListProjectsQueryKey() })}
+                      />
+                    )}
                     <ChevronRight className="w-4 h-4 text-muted-foreground flex-shrink-0 mt-1" />
                   </div>
                 </CardContent>

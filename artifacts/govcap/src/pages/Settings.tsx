@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { useSettings, type ColorTheme, type RoleMenuConfig, THEME_CLASSES } from "@/contexts/SettingsContext";
+import { useSettings, type ColorTheme, type RoleMenuConfig, type RoleCrudConfig, type CrudOp, THEME_CLASSES } from "@/contexts/SettingsContext";
 import { useAuth, ROLE_LABELS, type UserRole } from "@/contexts/AuthContext";
 import { useCurrency, CURRENCIES, type CurrencyCode } from "@/contexts/CurrencyContext";
-import { Check, Palette, Shield, Banknote, Building2 } from "lucide-react";
+import { Check, Palette, Shield, Banknote, Building2, Lock } from "lucide-react";
 
 const ALL_ROLES: UserRole[] = ["admin", "project_manager", "procurement_officer", "finance_officer", "auditor"];
+
 const MENUS: { key: keyof RoleMenuConfig; label: string }[] = [
   { key: "dashboard", label: "Dashboard" },
   { key: "projects", label: "Projects" },
@@ -12,6 +13,29 @@ const MENUS: { key: keyof RoleMenuConfig; label: string }[] = [
   { key: "masterData", label: "Master Data" },
   { key: "settings", label: "Settings" },
 ];
+
+const CRUD_MODULES: { key: keyof RoleCrudConfig; label: string }[] = [
+  { key: "projects", label: "Projects" },
+  { key: "approvals", label: "Approvals" },
+  { key: "tenders", label: "Tenders" },
+  { key: "bids", label: "Bids" },
+  { key: "reviews", label: "Reviews" },
+];
+
+const CRUD_OPS: { key: CrudOp; label: string; color: string }[] = [
+  { key: "create", label: "C", color: "bg-emerald-500" },
+  { key: "read",   label: "R", color: "bg-blue-500" },
+  { key: "update", label: "U", color: "bg-amber-500" },
+  { key: "delete", label: "D", color: "bg-red-500" },
+];
+
+const ROLE_SHORT: Record<UserRole, string> = {
+  admin: "Admin",
+  project_manager: "PM",
+  procurement_officer: "Proc",
+  finance_officer: "Fin",
+  auditor: "Audit",
+};
 
 const THEMES: { key: ColorTheme; label: string; preview: string }[] = [
   { key: "default", label: "Navy Blue", preview: "bg-slate-900" },
@@ -51,10 +75,10 @@ function Section({ title, icon: Icon, children }: { title: string; icon: React.E
 }
 
 export default function Settings() {
-  const { settings, updateBranding, updateRoleMenu } = useSettings();
+  const { settings, updateBranding, updateRoleMenu, updateRoleCrud } = useSettings();
   const { setCurrency, currency } = useCurrency();
   const { isRole } = useAuth();
-  const [tab, setTab] = useState<"branding" | "theme" | "roles" | "currency">("branding");
+  const [tab, setTab] = useState<"branding" | "theme" | "roles" | "crud" | "currency">("branding");
   const [appName, setAppName] = useState(settings.branding.appName);
   const [tagline, setTagline] = useState(settings.branding.tagline);
   const [saved, setSaved] = useState(false);
@@ -83,18 +107,25 @@ export default function Settings() {
     await updateRoleMenu({ [menu]: next });
   }
 
+  async function toggleCrud(module: keyof RoleCrudConfig, op: CrudOp, role: UserRole) {
+    const current = settings.roleCrudAccess[module][op] ?? [];
+    const next = current.includes(role) ? current.filter(r => r !== role) : [...current, role];
+    await updateRoleCrud(module, op, next);
+  }
+
   return (
-    <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-5xl">
       <div>
         <h1 className="text-2xl font-bold text-foreground">Platform Settings</h1>
         <p className="text-muted-foreground text-sm mt-0.5">Configure branding, themes, currency, and role-based access</p>
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 bg-muted p-1 rounded-xl w-fit">
+      <div className="flex gap-1 bg-muted p-1 rounded-xl w-fit flex-wrap">
         <TabBtn active={tab === "branding"} onClick={() => setTab("branding")}>Branding</TabBtn>
         <TabBtn active={tab === "theme"} onClick={() => setTab("theme")}>Color Theme</TabBtn>
-        <TabBtn active={tab === "roles"} onClick={() => setTab("roles")}>Role Access</TabBtn>
+        <TabBtn active={tab === "roles"} onClick={() => setTab("roles")}>Menu Access</TabBtn>
+        <TabBtn active={tab === "crud"} onClick={() => setTab("crud")}>CRUD Permissions</TabBtn>
         <TabBtn active={tab === "currency"} onClick={() => setTab("currency")}>Currency</TabBtn>
       </div>
 
@@ -162,7 +193,7 @@ export default function Settings() {
         </Section>
       )}
 
-      {/* Role access */}
+      {/* Menu access */}
       {tab === "roles" && (
         <Section title="Role-Based Menu Access" icon={Shield}>
           <p className="text-sm text-muted-foreground mb-4">Control which roles can see each menu item. Admin always has full access.</p>
@@ -170,15 +201,15 @@ export default function Settings() {
             <table className="w-full">
               <thead>
                 <tr>
-                  <th className="text-left text-xs font-semibold text-muted-foreground pb-3 pr-4">Menu</th>
+                  <th className="text-left text-xs font-semibold text-muted-foreground pb-3 pr-4 min-w-32">Menu</th>
                   {ALL_ROLES.map(r => (
                     <th key={r} className="text-center text-xs font-semibold text-muted-foreground pb-3 px-2">
-                      {ROLE_LABELS[r].split(" ")[0]}
+                      {ROLE_SHORT[r]}
                     </th>
                   ))}
                 </tr>
               </thead>
-              <tbody className="space-y-1">
+              <tbody>
                 {MENUS.map(menu => (
                   <tr key={menu.key} className="border-t border-border/50">
                     <td className="py-3 pr-4">
@@ -192,7 +223,7 @@ export default function Settings() {
                           <button
                             onClick={() => !locked && toggleRoleMenu(menu.key, role)}
                             disabled={locked}
-                            title={locked ? "Admin always has settings access" : undefined}
+                            title={locked ? "Admin always has settings access" : `Toggle ${ROLE_LABELS[role]} access to ${menu.label}`}
                             className={`w-6 h-6 rounded border-2 mx-auto flex items-center justify-center transition-colors ${checked ? "bg-primary border-primary" : "border-border hover:border-muted-foreground"} ${locked ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}>
                             {checked && <Check className="w-3.5 h-3.5 text-primary-foreground" />}
                           </button>
@@ -204,13 +235,85 @@ export default function Settings() {
               </tbody>
             </table>
           </div>
-          <div className="flex flex-wrap gap-2 pt-2">
+          <div className="flex flex-wrap gap-3 pt-2 text-xs text-muted-foreground border-t border-border">
             {ALL_ROLES.map(r => (
-              <div key={r} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <span className="font-medium text-foreground">{ROLE_LABELS[r].split(" ")[0]}:</span>
-                {ROLE_LABELS[r]}
-              </div>
+              <span key={r}><span className="font-semibold text-foreground">{ROLE_SHORT[r]}</span> = {ROLE_LABELS[r]}</span>
             ))}
+          </div>
+        </Section>
+      )}
+
+      {/* CRUD permissions */}
+      {tab === "crud" && (
+        <Section title="CRUD Operation Permissions" icon={Lock}>
+          <div className="space-y-1 text-sm text-muted-foreground">
+            <p>Control create, read, update, and delete permissions per module per role. Admin always retains full access.</p>
+            <div className="flex items-center gap-4 pt-1 flex-wrap">
+              {CRUD_OPS.map(op => (
+                <span key={op.key} className="flex items-center gap-1.5 text-xs">
+                  <span className={`w-4 h-4 rounded text-white flex items-center justify-center text-[10px] font-bold ${op.color}`}>{op.label}</span>
+                  <span className="font-medium text-foreground capitalize">{op.key}</span>
+                </span>
+              ))}
+              <span className="flex items-center gap-1.5 text-xs">
+                <span className="text-foreground">|</span>
+              </span>
+              {ALL_ROLES.map(r => (
+                <span key={r} className="text-xs"><span className="font-semibold text-foreground">{ROLE_SHORT[r]}</span> = {ROLE_LABELS[r]}</span>
+              ))}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto mt-2">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-border">
+                  <th className="text-left font-semibold text-muted-foreground pb-2 pr-3 min-w-24">Module</th>
+                  <th className="text-center font-semibold text-muted-foreground pb-2 px-1 w-8">Op</th>
+                  {ALL_ROLES.map(r => (
+                    <th key={r} className="text-center font-semibold text-muted-foreground pb-2 px-2">{ROLE_SHORT[r]}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {CRUD_MODULES.map((mod, modIdx) => (
+                  CRUD_OPS.map((op, opIdx) => {
+                    const isFirstOp = opIdx === 0;
+                    const isLastOp = opIdx === CRUD_OPS.length - 1;
+                    return (
+                      <tr key={`${mod.key}-${op.key}`}
+                        className={`${isFirstOp && modIdx > 0 ? "border-t-2 border-border" : isFirstOp ? "" : "border-t border-border/30"}`}>
+                        {isFirstOp && (
+                          <td className="pr-3 font-semibold text-foreground align-top pt-2.5" rowSpan={CRUD_OPS.length}>
+                            {mod.label}
+                          </td>
+                        )}
+                        <td className={`py-1.5 px-1 text-center ${isLastOp ? "pb-2.5" : ""}`}>
+                          <span className={`inline-flex w-5 h-5 rounded items-center justify-center text-white font-bold text-[10px] ${op.color}`}>
+                            {op.label}
+                          </span>
+                        </td>
+                        {ALL_ROLES.map(role => {
+                          const locked = role === "admin";
+                          const checked = locked || (settings.roleCrudAccess[mod.key][op.key]?.includes(role) ?? false);
+                          return (
+                            <td key={role} className="py-1.5 px-2 text-center">
+                              <button
+                                onClick={() => !locked && toggleCrud(mod.key, op.key, role)}
+                                disabled={locked}
+                                title={locked ? "Admin always has full access" : `Toggle ${ROLE_LABELS[role]} ${op.key} on ${mod.label}`}
+                                className={`w-5 h-5 rounded border mx-auto flex items-center justify-center transition-colors ${checked ? (locked ? "bg-muted-foreground/40 border-muted-foreground/40" : "bg-primary border-primary") : "border-border hover:border-muted-foreground"} ${locked ? "cursor-not-allowed" : "cursor-pointer"}`}>
+                                {checked && <Check className="w-3 h-3 text-white" />}
+                              </button>
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })
+                ))}
+              </tbody>
+            </table>
           </div>
         </Section>
       )}
