@@ -333,6 +333,9 @@ export default function ProjectDetail() {
         <AiDraftPanel content={project.aiSummary} label="AI Project Summary" />
       )}
 
+      {/* Documents */}
+      <DocumentsSection projectId={projectId} />
+
       {/* Module Quick Links */}
       <div>
         <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide mb-3">Project Modules</h2>
@@ -370,9 +373,6 @@ export default function ProjectDetail() {
           </CardContent>
         </Card>
       )}
-
-      {/* Documents */}
-      <DocumentsSection projectId={projectId} />
     </div>
   );
 }
