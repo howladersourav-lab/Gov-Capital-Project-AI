@@ -4,8 +4,9 @@ import { BarChart, Bar, PieChart, Pie, Cell, XAxis, YAxis, Tooltip, ResponsiveCo
 import { FolderKanban, ClipboardCheck, FileText, AlertTriangle, TrendingUp, Activity } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { RiskBadge, StatusBadge, FundingBadge } from "@/components/StatusBadge";
+import { RiskBadge, StatusBadge } from "@/components/StatusBadge";
 import { formatDistanceToNow } from "date-fns";
+import { useCurrency } from "@/contexts/CurrencyContext";
 
 const STAGE_COLORS = ["#1e3a5f", "#2563eb", "#0d9488", "#7c3aed", "#d97706", "#dc2626"];
 const FUNDING_COLORS = ["#1e3a5f", "#0d9488", "#1d4ed8", "#7c3aed", "#4338ca"];
@@ -46,6 +47,7 @@ export default function Dashboard() {
   const { data: activity, isLoading: loadingActivity } = useGetRecentActivity({ limit: 15 });
   const { data: riskItems, isLoading: loadingRisk } = useGetRiskHeatmap();
   const { data: funding, isLoading: loadingFunding } = useGetFundingBreakdown();
+  const { format: fmtCurrency, currency, fromUSD } = useCurrency();
 
   const pipelineData = (pipeline ?? []).map(p => ({ name: StageLabel(p.stage), count: p.count, value: p.totalValue }));
   const fundingData = (funding ?? []).filter(f => f.count > 0).map(f => ({ name: f.fundingSource.replace(/_/g, " "), value: f.count }));
@@ -72,7 +74,10 @@ export default function Dashboard() {
             <div className="flex flex-wrap gap-6">
               <div>
                 <p className="text-xs text-muted-foreground uppercase tracking-wide">Total Portfolio Value</p>
-                <p className="text-2xl font-bold text-foreground">{summary.currency} {(summary.totalPortfolioValue / 1e6).toFixed(1)}M</p>
+                <p className="text-2xl font-bold text-foreground">
+                  {fmtCurrency(summary.totalPortfolioValue * 84.5)}
+                  <span className="ml-2 text-xs font-normal text-muted-foreground">≈ {currency.code === "USD" ? "" : `USD ${(summary.totalPortfolioValue / 1e6).toFixed(1)}M`}</span>
+                </p>
               </div>
               <div className="flex flex-wrap gap-3 items-center">
                 {Object.entries(summary.projectsByStatus).map(([status, count]) => (

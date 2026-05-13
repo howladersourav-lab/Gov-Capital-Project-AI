@@ -10,8 +10,9 @@ AI-powered government capital-projects funding, tendering & oversight platform t
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
 - `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- `pnpm --filter @workspace/scripts run seed` — seed the DB with sample data
-- Required env: `DATABASE_URL` — Postgres connection string
+- `pnpm --filter @workspace/scripts run seed` — seed capital projects, bids, reviews, etc.
+- `pnpm --filter @workspace/scripts run seed:users` — seed users, master data, app settings (idempotent)
+- Required env: `DATABASE_URL` — Postgres connection string, `SESSION_SECRET` — for token HMAC signing
 
 ## Stack
 
@@ -25,14 +26,16 @@ AI-powered government capital-projects funding, tendering & oversight platform t
 
 ## Where things live
 
-- `lib/db/src/schema/index.ts` — all 9 DB tables (projects, approvals, tenders, bids, reviews, reports, closures, audit-logs, knowledge-base)
+- `lib/db/src/schema/index.ts` — all 12 DB tables (projects, approvals, tenders, bids, reviews, reports, closures, audit-logs, knowledge-base, users, master-data, app-settings)
 - `lib/api-spec/openapi.yaml` — OpenAPI spec (source of truth for API contract)
 - `lib/api-zod/` — generated Zod schemas (from codegen)
 - `lib/api-client-react/` — generated TanStack Query hooks (from codegen)
-- `artifacts/api-server/src/routes/` — 9 Express route files + index
-- `artifacts/govcap/src/pages/` — 10 frontend pages
+- `artifacts/api-server/src/routes/` — 12 Express route files + index (incl. auth, master-data, settings)
+- `artifacts/govcap/src/pages/` — 13 frontend pages (incl. Login, MasterData, Settings)
 - `artifacts/govcap/src/components/` — shared components (Layout, StatusBadge, AiDraftPanel)
-- `scripts/src/seed.ts` — seed script for sample data
+- `artifacts/govcap/src/contexts/` — AuthContext, CurrencyContext, SettingsContext
+- `scripts/src/seed.ts` — seed capital projects data
+- `scripts/src/seed-users.ts` — seed users, master data, default app settings
 
 ## Architecture decisions
 

@@ -7,3 +7,6 @@ export * from "./reports";
 export * from "./closures";
 export * from "./audit-logs";
 export * from "./knowledge-base";
+export * from "./users";
+export * from "./master-data";
+export * from "./app-settings";
