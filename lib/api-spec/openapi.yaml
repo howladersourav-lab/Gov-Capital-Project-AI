@@ -540,6 +540,85 @@ paths:
               schema:
                 $ref: "#/components/schemas/Tender"
 
+  /projects/{projectId}/tenders/{id}/addendums:
+    get:
+      operationId: listTenderAddendums
+      tags: [tenders]
+      summary: List addendums for a tender
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of tender addendums
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TenderAddendum"
+    post:
+      operationId: uploadTenderAddendum
+      tags: [tenders]
+      summary: Upload an addendum document to a tender
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TenderAddendumInput"
+      responses:
+        "201":
+          description: Addendum uploaded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenderAddendum"
+
+  /projects/{projectId}/tenders/{id}/addendums/{addendumId}:
+    delete:
+      operationId: deleteTenderAddendum
+      tags: [tenders]
+      summary: Delete a tender addendum
+      parameters:
+        - name: projectId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: addendumId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Addendum deleted
+
   # ── Bids ──────────────────────────────────────────────────────────────────
   /tenders/{tenderId}/bids:
     get:
@@ -1321,6 +1400,8 @@ components:
           type: string
         evalCriteria:
           type: string
+        aiDraftPack:
+          type: string
 
     TenderAward:
       type: object
@@ -1369,6 +1450,42 @@ components:
         comments:
           type: string
         reviewedBy:
+          type: string
+
+    TenderAddendum:
+      type: object
+      required: [id, tenderId, filename, mimeType, sizeBytes, uploadedAt]
+      properties:
+        id:
+          type: integer
+        tenderId:
+          type: integer
+        filename:
+          type: string
+        mimeType:
+          type: string
+        sizeBytes:
+          type: integer
+        description:
+          type: ["string", "null"]
+        uploadedAt:
+          type: string
+          format: date-time
+
+    TenderAddendumInput:
+      type: object
+      required: [filename, mimeType, sizeBytes, content]
+      properties:
+        filename:
+          type: string
+        mimeType:
+          type: string
+        sizeBytes:
+          type: integer
+        content:
+          type: string
+          description: Base64-encoded file content
+        description:
           type: string
 
     # ── Bid ───────────────────────────────────────────────────────────────────

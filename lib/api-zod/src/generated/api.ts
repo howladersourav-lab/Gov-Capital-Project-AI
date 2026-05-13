@@ -474,6 +474,7 @@ export const UpdateTenderBody = zod.object({
   itbText: zod.string().optional(),
   boqText: zod.string().optional(),
   evalCriteria: zod.string().optional(),
+  aiDraftPack: zod.string().optional(),
 });
 
 export const UpdateTenderResponse = zod.object({
@@ -631,6 +632,52 @@ export const PublishTenderToPortalResponse = zod.object({
   portalPublishedAt: zod.coerce.date().nullish(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
+});
+
+/**
+ * @summary List addendums for a tender
+ */
+export const ListTenderAddendumsParams = zod.object({
+  projectId: zod.coerce.number(),
+  id: zod.coerce.number(),
+});
+
+export const ListTenderAddendumsResponseItem = zod.object({
+  id: zod.number(),
+  tenderId: zod.number(),
+  filename: zod.string(),
+  mimeType: zod.string(),
+  sizeBytes: zod.number(),
+  description: zod.string().nullish(),
+  uploadedAt: zod.coerce.date(),
+});
+export const ListTenderAddendumsResponse = zod.array(
+  ListTenderAddendumsResponseItem,
+);
+
+/**
+ * @summary Upload an addendum document to a tender
+ */
+export const UploadTenderAddendumParams = zod.object({
+  projectId: zod.coerce.number(),
+  id: zod.coerce.number(),
+});
+
+export const UploadTenderAddendumBody = zod.object({
+  filename: zod.string(),
+  mimeType: zod.string(),
+  sizeBytes: zod.number(),
+  content: zod.string().describe("Base64-encoded file content"),
+  description: zod.string().optional(),
+});
+
+/**
+ * @summary Delete a tender addendum
+ */
+export const DeleteTenderAddendumParams = zod.object({
+  projectId: zod.coerce.number(),
+  id: zod.coerce.number(),
+  addendumId: zod.coerce.number(),
 });
 
 /**

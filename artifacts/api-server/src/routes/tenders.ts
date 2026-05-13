@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { eq, and } from "drizzle-orm";
-import { db, tendersTable, bidsTable, auditLogsTable, tenderReviewsTable, projectDocumentsTable, projectsTable } from "@workspace/db";
+import { db, tendersTable, bidsTable, auditLogsTable, tenderReviewsTable, projectDocumentsTable, projectsTable, tenderAddendumsTable } from "@workspace/db";
 import {
   CreateTenderBody,
   UpdateTenderBody,
@@ -11,6 +11,9 @@ import {
   SubmitTenderReviewBody,
   ListTenderReviewsResponse,
   SubmitTenderReviewResponse,
+  ListTenderAddendumsResponse,
+  UploadTenderAddendumBody,
+  DeleteTenderAddendumParams,
 } from "@workspace/api-zod";
 
 const REVIEW_TEAMS = ["procurement", "legal", "technical", "finance"] as const;
@@ -577,6 +580,49 @@ router.post("/tenders/:tenderId/award", async (req, res): Promise<void> => {
   await db.update(bidsTable).set({ status: "awarded" }).where(and(eq(bidsTable.tenderId, tenderId), eq(bidsTable.id, parsed.data.bidId)));
   await db.insert(auditLogsTable).values({ entity: "tender", entityId: tenderId, action: "awarded", actor: "User", detail: `Bid #${parsed.data.bidId} awarded (Letter of Acceptance issued)`, aiAttributed: false, projectId: tender.projectId });
   res.json(AwardTenderResponse.parse(coerceTender(tender)));
+});
+
+// ── Tender Addendums ──────────────────────────────────────────────────────
+
+router.get("/projects/:projectId/tenders/:id/addendums", async (req, res): Promise<void> => {
+  const projectId = parseInt(req.params.projectId, 10);
+  const tenderId = parseInt(req.params.id, 10);
+  if (isNaN(projectId) || isNaN(tenderId)) { res.status(400).json({ error: "Invalid params" }); return; }
+  const addendums = await db.select({
+    id: tenderAddendumsTable.id,
+    tenderId: tenderAddendumsTable.tenderId,
+    filename: tenderAddendumsTable.filename,
+    mimeType: tenderAddendumsTable.mimeType,
+    sizeBytes: tenderAddendumsTable.sizeBytes,
+    description: tenderAddendumsTable.description,
+    uploadedAt: tenderAddendumsTable.uploadedAt,
+  }).from(tenderAddendumsTable).where(eq(tenderAddendumsTable.tenderId, tenderId)).orderBy(tenderAddendumsTable.uploadedAt);
+  res.json(ListTenderAddendumsResponse.parse(addendums));
+});
+
+router.post("/projects/:projectId/tenders/:id/addendums", async (req, res): Promise<void> => {
+  const projectId = parseInt(req.params.projectId, 10);
+  const tenderId = parseInt(req.params.id, 10);
+  if (isNaN(projectId) || isNaN(tenderId)) { res.status(400).json({ error: "Invalid params" }); return; }
+  const [tender] = await db.select().from(tendersTable).where(and(eq(tendersTable.id, tenderId), eq(tendersTable.projectId, projectId)));
+  if (!tender) { res.status(404).json({ error: "Tender not found" }); return; }
+  const parsed = UploadTenderAddendumBody.safeParse(req.body);
+  if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
+  const [addendum] = await db.insert(tenderAddendumsTable).values({ tenderId, ...parsed.data }).returning();
+  await db.insert(auditLogsTable).values({ entity: "tender", entityId: tenderId, action: "addendum_uploaded", actor: "User", detail: `Addendum "${parsed.data.filename}" uploaded to tender "${tender.title}"`, aiAttributed: false, projectId });
+  res.status(201).json({ id: addendum.id, tenderId: addendum.tenderId, filename: addendum.filename, mimeType: addendum.mimeType, sizeBytes: addendum.sizeBytes, description: addendum.description, uploadedAt: addendum.uploadedAt });
+});
+
+router.delete("/projects/:projectId/tenders/:id/addendums/:addendumId", async (req, res): Promise<void> => {
+  const params = DeleteTenderAddendumParams.safeParse({
+    projectId: parseInt(req.params.projectId, 10),
+    id: parseInt(req.params.id, 10),
+    addendumId: parseInt(req.params.addendumId, 10),
+  });
+  if (!params.success) { res.status(400).json({ error: "Invalid params" }); return; }
+  const [addendum] = await db.delete(tenderAddendumsTable).where(eq(tenderAddendumsTable.id, params.data.addendumId)).returning();
+  if (!addendum) { res.status(404).json({ error: "Addendum not found" }); return; }
+  res.sendStatus(204);
 });
 
 export default router;

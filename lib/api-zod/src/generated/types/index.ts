@@ -42,6 +42,8 @@ export * from "./riskItem";
 export * from "./searchKnowledgeBaseParams";
 export * from "./stageAdvance";
 export * from "./tender";
+export * from "./tenderAddendum";
+export * from "./tenderAddendumInput";
 export * from "./tenderAward";
 export * from "./tenderInput";
 export * from "./tenderReview";

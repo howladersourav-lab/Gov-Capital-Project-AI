@@ -164,6 +164,7 @@ export interface TenderUpdate {
   itbText?: string;
   boqText?: string;
   evalCriteria?: string;
+  aiDraftPack?: string;
 }
 
 export interface TenderAward {
@@ -194,6 +195,26 @@ export interface TenderReviewInput {
   status: string;
   comments?: string;
   reviewedBy?: string;
+}
+
+export interface TenderAddendum {
+  id: number;
+  tenderId: number;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  /** @nullable */
+  description?: string | null;
+  uploadedAt: string;
+}
+
+export interface TenderAddendumInput {
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  /** Base64-encoded file content */
+  content: string;
+  description?: string;
 }
 
 export interface Bid {

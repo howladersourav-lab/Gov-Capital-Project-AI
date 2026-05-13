@@ -15,4 +15,5 @@ export interface TenderUpdate {
   itbText?: string;
   boqText?: string;
   evalCriteria?: string;
+  aiDraftPack?: string;
 }

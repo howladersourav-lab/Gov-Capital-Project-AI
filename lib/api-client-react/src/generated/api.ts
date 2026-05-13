@@ -51,6 +51,8 @@ import type {
   SearchKnowledgeBaseParams,
   StageAdvance,
   Tender,
+  TenderAddendum,
+  TenderAddendumInput,
   TenderAward,
   TenderInput,
   TenderReview,
@@ -1990,6 +1992,292 @@ export const usePublishTenderToPortal = <
   TContext
 > => {
   return useMutation(getPublishTenderToPortalMutationOptions(options));
+};
+
+/**
+ * @summary List addendums for a tender
+ */
+export const getListTenderAddendumsUrl = (projectId: number, id: number) => {
+  return `/api/projects/${projectId}/tenders/${id}/addendums`;
+};
+
+export const listTenderAddendums = async (
+  projectId: number,
+  id: number,
+  options?: RequestInit,
+): Promise<TenderAddendum[]> => {
+  return customFetch<TenderAddendum[]>(
+    getListTenderAddendumsUrl(projectId, id),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListTenderAddendumsQueryKey = (
+  projectId: number,
+  id: number,
+) => {
+  return [`/api/projects/${projectId}/tenders/${id}/addendums`] as const;
+};
+
+export const getListTenderAddendumsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listTenderAddendums>>,
+  TError = ErrorType<unknown>,
+>(
+  projectId: number,
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listTenderAddendums>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListTenderAddendumsQueryKey(projectId, id);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listTenderAddendums>>
+  > = ({ signal }) =>
+    listTenderAddendums(projectId, id, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!(projectId && id),
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listTenderAddendums>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListTenderAddendumsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listTenderAddendums>>
+>;
+export type ListTenderAddendumsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List addendums for a tender
+ */
+
+export function useListTenderAddendums<
+  TData = Awaited<ReturnType<typeof listTenderAddendums>>,
+  TError = ErrorType<unknown>,
+>(
+  projectId: number,
+  id: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listTenderAddendums>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListTenderAddendumsQueryOptions(
+    projectId,
+    id,
+    options,
+  );
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Upload an addendum document to a tender
+ */
+export const getUploadTenderAddendumUrl = (projectId: number, id: number) => {
+  return `/api/projects/${projectId}/tenders/${id}/addendums`;
+};
+
+export const uploadTenderAddendum = async (
+  projectId: number,
+  id: number,
+  tenderAddendumInput: TenderAddendumInput,
+  options?: RequestInit,
+): Promise<TenderAddendum> => {
+  return customFetch<TenderAddendum>(
+    getUploadTenderAddendumUrl(projectId, id),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(tenderAddendumInput),
+    },
+  );
+};
+
+export const getUploadTenderAddendumMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof uploadTenderAddendum>>,
+    TError,
+    { projectId: number; id: number; data: BodyType<TenderAddendumInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof uploadTenderAddendum>>,
+  TError,
+  { projectId: number; id: number; data: BodyType<TenderAddendumInput> },
+  TContext
+> => {
+  const mutationKey = ["uploadTenderAddendum"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof uploadTenderAddendum>>,
+    { projectId: number; id: number; data: BodyType<TenderAddendumInput> }
+  > = (props) => {
+    const { projectId, id, data } = props ?? {};
+
+    return uploadTenderAddendum(projectId, id, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UploadTenderAddendumMutationResult = NonNullable<
+  Awaited<ReturnType<typeof uploadTenderAddendum>>
+>;
+export type UploadTenderAddendumMutationBody = BodyType<TenderAddendumInput>;
+export type UploadTenderAddendumMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Upload an addendum document to a tender
+ */
+export const useUploadTenderAddendum = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof uploadTenderAddendum>>,
+    TError,
+    { projectId: number; id: number; data: BodyType<TenderAddendumInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof uploadTenderAddendum>>,
+  TError,
+  { projectId: number; id: number; data: BodyType<TenderAddendumInput> },
+  TContext
+> => {
+  return useMutation(getUploadTenderAddendumMutationOptions(options));
+};
+
+/**
+ * @summary Delete a tender addendum
+ */
+export const getDeleteTenderAddendumUrl = (
+  projectId: number,
+  id: number,
+  addendumId: number,
+) => {
+  return `/api/projects/${projectId}/tenders/${id}/addendums/${addendumId}`;
+};
+
+export const deleteTenderAddendum = async (
+  projectId: number,
+  id: number,
+  addendumId: number,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(
+    getDeleteTenderAddendumUrl(projectId, id, addendumId),
+    {
+      ...options,
+      method: "DELETE",
+    },
+  );
+};
+
+export const getDeleteTenderAddendumMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteTenderAddendum>>,
+    TError,
+    { projectId: number; id: number; addendumId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteTenderAddendum>>,
+  TError,
+  { projectId: number; id: number; addendumId: number },
+  TContext
+> => {
+  const mutationKey = ["deleteTenderAddendum"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteTenderAddendum>>,
+    { projectId: number; id: number; addendumId: number }
+  > = (props) => {
+    const { projectId, id, addendumId } = props ?? {};
+
+    return deleteTenderAddendum(projectId, id, addendumId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteTenderAddendumMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteTenderAddendum>>
+>;
+
+export type DeleteTenderAddendumMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Delete a tender addendum
+ */
+export const useDeleteTenderAddendum = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteTenderAddendum>>,
+    TError,
+    { projectId: number; id: number; addendumId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteTenderAddendum>>,
+  TError,
+  { projectId: number; id: number; addendumId: number },
+  TContext
+> => {
+  return useMutation(getDeleteTenderAddendumMutationOptions(options));
 };
 
 /**
