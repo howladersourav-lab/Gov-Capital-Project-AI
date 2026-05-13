@@ -582,6 +582,43 @@ router.post("/tenders/:tenderId/award", async (req, res): Promise<void> => {
   res.json(AwardTenderResponse.parse(coerceTender(tender)));
 });
 
+// ── Regenerate NIT ────────────────────────────────────────────────────────
+
+router.post("/projects/:projectId/tenders/:id/regenerate-nit", async (req, res): Promise<void> => {
+  const rawPid = Array.isArray(req.params.projectId) ? req.params.projectId[0] : req.params.projectId;
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const projectId = parseInt(rawPid, 10);
+  const id = parseInt(rawId, 10);
+  if (isNaN(projectId) || isNaN(id)) { res.status(400).json({ error: "Invalid params" }); return; }
+
+  const [tender] = await db.select().from(tendersTable).where(and(eq(tendersTable.id, id), eq(tendersTable.projectId, projectId)));
+  if (!tender) { res.status(404).json({ error: "Tender not found" }); return; }
+
+  const [project] = await db.select().from(projectsTable).where(eq(projectsTable.id, projectId));
+  const docs = await db.select({ filename: projectDocumentsTable.filename, description: projectDocumentsTable.description })
+    .from(projectDocumentsTable).where(eq(projectDocumentsTable.projectId, projectId));
+
+  const aiDraft = buildIndianGovtTenderPack({
+    title: tender.title,
+    procurementMethod: tender.procurementMethod,
+    estimatedValue: tender.estimatedValue != null ? Number(tender.estimatedValue) : null,
+    currency: tender.currency ?? "INR",
+    closingDate: tender.closingDate ? String(tender.closingDate) : null,
+    tenderId: tender.id,
+    projectTitle: project?.title ?? "Capital Project",
+    agency: project?.implementingAgency ?? "Government Department",
+    sector: project?.sector ?? "Infrastructure",
+    location: project?.location ?? "India",
+    docs,
+  });
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [updated] = await db.update(tendersTable).set({ aiDraftPack: aiDraft } as any).where(eq(tendersTable.id, id)).returning();
+  const docNote = docs.length > 0 ? `; enriched from ${docs.length} project document(s)` : "";
+  await db.insert(auditLogsTable).values({ entity: "tender", entityId: id, action: "nit_regenerated", actor: "User", detail: `NIT "${tender.title}" regenerated (Indian Govt. format${docNote})`, aiAttributed: true, projectId });
+  res.json(GetTenderResponse.parse(coerceTender(updated)));
+});
+
 // ── Tender Addendums ──────────────────────────────────────────────────────
 
 router.get("/projects/:projectId/tenders/:id/addendums", async (req, res): Promise<void> => {

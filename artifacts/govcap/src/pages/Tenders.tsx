@@ -6,10 +6,11 @@ import {
   useListTenderAddendums, useUploadTenderAddendum, useDeleteTenderAddendum,
   getListTendersQueryKey, getGetProjectQueryKey, getListTenderReviewsQueryKey, getListTenderAddendumsQueryKey,
 } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useMutation } from "@tanstack/react-query";
 import {
   ArrowLeft, Plus, FileText, ChevronRight, Send, CheckCircle2, XCircle, Clock,
-  Globe, ExternalLink, RefreshCw, Pencil, Save, X, Upload, Trash2, Paperclip, Sparkles, ChevronDown, ChevronUp,
+  Globe, ExternalLink, RefreshCw, Pencil, Save, X, Upload, Trash2, Paperclip,
+  Sparkles, ChevronDown, ChevronUp, RotateCcw,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -52,6 +53,19 @@ const TEAMS = [
   { role: "finance", label: "Finance", icon: "💰" },
 ] as const;
 
+// Custom hook for regenerating NIT (not in codegen since it's server-side generation)
+function useRegenerateNit(projectId: number, tenderId: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`/api/projects/${projectId}/tenders/${tenderId}/regenerate-nit`, { method: "POST" });
+      if (!res.ok) throw new Error(await res.text());
+      return res.json();
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: getListTendersQueryKey(projectId) }),
+  });
+}
+
 function ReviewStatusIcon({ status }: { status: string }) {
   if (status === "approved") return <CheckCircle2 className="w-5 h-5 text-green-600" />;
   if (status === "rejected") return <XCircle className="w-5 h-5 text-red-600" />;
@@ -88,7 +102,9 @@ function TenderReviewDialog({ tenderId, projectId, tenderTitle, currentStatus }:
         onSuccess: (result) => {
           toast({
             title: data.status === "approved" ? "Review approved" : "Review rejected",
-            description: data.status === "approved" ? `${data.teamRole} team approved the tender.` : `${data.teamRole} team rejected the tender. It has been returned to draft.`,
+            description: data.status === "approved"
+              ? `${data.teamRole} team approved the NIT.`
+              : `${data.teamRole} team rejected. NIT returned to draft.`,
           });
           qc.invalidateQueries({ queryKey: getListTenderReviewsQueryKey(projectId, tenderId) });
           qc.invalidateQueries({ queryKey: getListTendersQueryKey(projectId) });
@@ -106,7 +122,7 @@ function TenderReviewDialog({ tenderId, projectId, tenderTitle, currentStatus }:
       { projectId, id: tenderId },
       {
         onSuccess: (t) => {
-          toast({ title: "Published to CPPP portal", description: `Tender is now live. Reference: ${t.portalRef}` });
+          toast({ title: "Published to CPPP portal", description: `NIT is now live. Reference: ${t.portalRef}` });
           qc.invalidateQueries({ queryKey: getListTendersQueryKey(projectId) });
           setOpen(false);
         },
@@ -120,8 +136,7 @@ function TenderReviewDialog({ tenderId, projectId, tenderTitle, currentStatus }:
       <DialogTrigger asChild>
         {currentStatus === "approved" ? (
           <Button size="sm" className="gap-1.5 bg-teal-700 hover:bg-teal-800" data-testid={`button-review-${tenderId}`}>
-            <Globe className="w-3.5 h-3.5" />
-            Publish
+            <Globe className="w-3.5 h-3.5" />Publish
           </Button>
         ) : (
           <Button size="sm" variant="outline" data-testid={`button-review-${tenderId}`}>
@@ -224,7 +239,7 @@ function TenderReviewDialog({ tenderId, projectId, tenderTitle, currentStatus }:
                   <CheckCircle2 className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
                   <div>
                     <p className="text-sm font-semibold text-green-800 dark:text-green-300">All 4 teams approved</p>
-                    <p className="text-xs text-green-700 dark:text-green-400 mt-0.5">This NIT is cleared for publication on CPPP (eprocure.gov.in).</p>
+                    <p className="text-xs text-green-700 dark:text-green-400 mt-0.5">NIT cleared for publication on CPPP (eprocure.gov.in).</p>
                   </div>
                 </div>
                 <Button className="w-full gap-2 bg-teal-700 hover:bg-teal-800" onClick={handlePublish} disabled={publishToPortal.isPending} data-testid="button-publish-to-portal">
@@ -235,7 +250,7 @@ function TenderReviewDialog({ tenderId, projectId, tenderTitle, currentStatus }:
             )}
             {currentStatus === "draft" && (reviews ?? []).some(r => r.status === "rejected") && (
               <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 p-3">
-                <p className="text-xs text-amber-800 dark:text-amber-300 font-medium">Tender returned to draft. Revise the pack and re-submit for review.</p>
+                <p className="text-xs text-amber-800 dark:text-amber-300 font-medium">NIT returned to draft. Revise and re-submit for review.</p>
               </div>
             )}
           </div>
@@ -245,13 +260,19 @@ function TenderReviewDialog({ tenderId, projectId, tenderTitle, currentStatus }:
   );
 }
 
-// ── Tender Draft + Addendum Panel ─────────────────────────────────────────
+// ── Tender Doc Panel (inline, always visible) ─────────────────────────────
 
-function TenderDocPanel({ tender, projectId }: {
-  tender: { id: number; aiDraftPack?: string | null; title: string; status: string };
-  projectId: number;
-}) {
-  const [open, setOpen] = useState(false);
+type TenderRow = {
+  id: number;
+  aiDraftPack?: string | null;
+  title: string;
+  status: string;
+  estimatedValue?: number | null;
+  currency?: string | null;
+};
+
+function TenderDocPanel({ tender, projectId }: { tender: TenderRow; projectId: number }) {
+  const [open, setOpen] = useState(true);
   const [editing, setEditing] = useState(false);
   const [draftText, setDraftText] = useState(tender.aiDraftPack ?? "");
   const [saving, setSaving] = useState(false);
@@ -261,15 +282,20 @@ function TenderDocPanel({ tender, projectId }: {
   const { toast } = useToast();
 
   const updateTender = useUpdateTender();
+  const regenerateNit = useRegenerateNit(projectId, tender.id);
+
   const { data: addendums, isLoading: loadingAddendums } = useListTenderAddendums(projectId, tender.id, {
     query: { enabled: open, queryKey: getListTenderAddendumsQueryKey(projectId, tender.id) },
   });
   const uploadAddendum = useUploadTenderAddendum();
   const deleteAddendum = useDeleteTenderAddendum();
 
+  const canEdit = ["draft", "under_review"].includes(tender.status);
+
   const handleEdit = () => {
     setDraftText(tender.aiDraftPack ?? "");
     setEditing(true);
+    if (!open) setOpen(true);
   };
 
   const handleSave = () => {
@@ -278,7 +304,7 @@ function TenderDocPanel({ tender, projectId }: {
       { projectId, id: tender.id, data: { aiDraftPack: draftText } },
       {
         onSuccess: () => {
-          toast({ title: "Tender pack saved", description: "Your edits have been saved." });
+          toast({ title: "Tender pack saved", description: "Your edits have been saved to the NIT." });
           qc.invalidateQueries({ queryKey: getListTendersQueryKey(projectId) });
           setEditing(false);
         },
@@ -286,6 +312,16 @@ function TenderDocPanel({ tender, projectId }: {
         onSettled: () => setSaving(false),
       }
     );
+  };
+
+  const handleRegenerate = () => {
+    regenerateNit.mutate(undefined, {
+      onSuccess: () => {
+        toast({ title: "NIT regenerated", description: "AI draft refreshed from current project documents." });
+        setEditing(false);
+      },
+      onError: () => toast({ title: "Error", description: "Failed to regenerate NIT", variant: "destructive" }),
+    });
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -296,17 +332,13 @@ function TenderDocPanel({ tender, projectId }: {
     reader.onload = () => {
       const base64 = (reader.result as string).split(",")[1] ?? "";
       uploadAddendum.mutate(
-        {
-          projectId,
-          id: tender.id,
-          data: { filename: file.name, mimeType: file.type || "application/octet-stream", sizeBytes: file.size, content: base64 },
-        },
+        { projectId, id: tender.id, data: { filename: file.name, mimeType: file.type || "application/octet-stream", sizeBytes: file.size, content: base64 } },
         {
           onSuccess: () => {
-            toast({ title: "Addendum uploaded", description: `${file.name} added to the tender.` });
+            toast({ title: "Addendum uploaded", description: `${file.name} added.` });
             qc.invalidateQueries({ queryKey: getListTenderAddendumsQueryKey(projectId, tender.id) });
           },
-          onError: () => toast({ title: "Error", description: "Failed to upload addendum", variant: "destructive" }),
+          onError: () => toast({ title: "Error", description: "Upload failed", variant: "destructive" }),
           onSettled: () => {
             setUploading(false);
             if (fileRef.current) fileRef.current.value = "";
@@ -330,76 +362,104 @@ function TenderDocPanel({ tender, projectId }: {
     );
   };
 
-  const canEdit = ["draft", "under_review"].includes(tender.status);
+  const hasContent = !!(tender.aiDraftPack && tender.aiDraftPack.length > 100);
 
   return (
     <div className="border border-blue-200 dark:border-blue-800 rounded-lg overflow-hidden" data-testid={`tender-doc-panel-${tender.id}`}>
-      {/* Header toggle */}
-      <button
-        onClick={() => setOpen(v => !v)}
-        className="w-full flex items-center gap-2 px-4 py-3 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-950/60 transition-colors text-left"
-        data-testid={`button-toggle-doc-panel-${tender.id}`}
-      >
+      {/* ── Header ─────────────────────────────────────────── */}
+      <div className="flex items-center gap-2 px-4 py-2.5 bg-blue-50 dark:bg-blue-950/40 border-b border-blue-200 dark:border-blue-800">
         <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400 flex-shrink-0" />
-        <span className="text-sm font-medium text-blue-800 dark:text-blue-200 flex-1">NIT Tender Pack</span>
-        {(addendums ?? []).length > 0 && (
-          <Badge variant="secondary" className="text-xs gap-1">
-            <Paperclip className="w-3 h-3" />{addendums!.length} addendum{addendums!.length > 1 ? "s" : ""}
-          </Badge>
-        )}
-        <span className="text-xs text-blue-600 dark:text-blue-400 mr-1">AI-Generated · Review Required</span>
-        {open ? <ChevronUp className="w-4 h-4 text-blue-600 dark:text-blue-400" /> : <ChevronDown className="w-4 h-4 text-blue-600 dark:text-blue-400" />}
-      </button>
+        <span className="text-sm font-medium text-blue-800 dark:text-blue-200 flex-1">
+          NIT Tender Pack {!hasContent && <span className="text-xs font-normal text-amber-600 ml-1">(legacy draft — regenerate to apply Indian Govt. format)</span>}
+        </span>
+
+        {/* Action buttons always visible in header */}
+        <div className="flex items-center gap-1.5">
+          {(addendums ?? []).length > 0 && (
+            <Badge variant="secondary" className="text-xs gap-1">
+              <Paperclip className="w-3 h-3" />{addendums!.length}
+            </Badge>
+          )}
+
+          {/* Regenerate — always available */}
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-7 text-xs gap-1.5 border-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900"
+            onClick={handleRegenerate}
+            disabled={regenerateNit.isPending}
+            data-testid={`button-regenerate-nit-${tender.id}`}
+          >
+            <RotateCcw className={cn("w-3 h-3", regenerateNit.isPending && "animate-spin")} />
+            {regenerateNit.isPending ? "Regenerating..." : "Regenerate NIT"}
+          </Button>
+
+          {/* Edit — available for draft/under_review */}
+          {canEdit && !editing && (
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 text-xs gap-1.5 border-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900"
+              onClick={handleEdit}
+              data-testid={`button-edit-draft-${tender.id}`}
+            >
+              <Pencil className="w-3 h-3" />Edit
+            </Button>
+          )}
+
+          {/* Save / Cancel when editing */}
+          {editing && (
+            <>
+              <Button size="sm" className="h-7 text-xs gap-1.5" onClick={handleSave} disabled={saving} data-testid={`button-save-draft-${tender.id}`}>
+                <Save className="w-3 h-3" />{saving ? "Saving..." : "Save"}
+              </Button>
+              <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => setEditing(false)}>
+                <X className="w-3.5 h-3.5" />
+              </Button>
+            </>
+          )}
+
+          {/* Collapse toggle */}
+          <Button size="sm" variant="ghost" className="h-7 w-7 p-0" onClick={() => setOpen(v => !v)} data-testid={`button-toggle-doc-panel-${tender.id}`}>
+            {open ? <ChevronUp className="w-4 h-4 text-blue-600" /> : <ChevronDown className="w-4 h-4 text-blue-600" />}
+          </Button>
+        </div>
+      </div>
 
       {open && (
-        <div className="bg-white dark:bg-gray-900 border-t border-blue-200 dark:border-blue-800">
-          {/* ── Draft Pack Section ─────────────────────────────── */}
-          <div className="px-4 pt-4 pb-3">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-semibold text-foreground uppercase tracking-wide">Draft NIT Document</span>
-              {canEdit && !editing && (
-                <Button size="sm" variant="outline" className="h-7 text-xs gap-1.5" onClick={handleEdit} data-testid={`button-edit-draft-${tender.id}`}>
-                  <Pencil className="w-3 h-3" />Edit
-                </Button>
-              )}
-              {editing && (
-                <div className="flex gap-2">
-                  <Button size="sm" className="h-7 text-xs gap-1.5" onClick={handleSave} disabled={saving} data-testid={`button-save-draft-${tender.id}`}>
-                    <Save className="w-3 h-3" />{saving ? "Saving..." : "Save Changes"}
-                  </Button>
-                  <Button size="sm" variant="ghost" className="h-7 text-xs" onClick={() => setEditing(false)}>
-                    <X className="w-3 h-3" />
-                  </Button>
-                </div>
-              )}
-            </div>
-
+        <div className="bg-white dark:bg-gray-900">
+          {/* ── Draft Pack ─────────────────────────────────────── */}
+          <div className="px-4 pt-3 pb-3">
             {editing ? (
-              <Textarea
-                value={draftText}
-                onChange={e => setDraftText(e.target.value)}
-                className="font-mono text-xs leading-relaxed resize-y min-h-[400px]"
-                data-testid={`textarea-draft-${tender.id}`}
-              />
-            ) : (
+              <>
+                <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1">
+                  <Pencil className="w-3 h-3" />Editing NIT — changes saved to database on Save
+                </p>
+                <Textarea
+                  value={draftText}
+                  onChange={e => setDraftText(e.target.value)}
+                  className="font-mono text-xs leading-relaxed resize-y min-h-[450px]"
+                  data-testid={`textarea-draft-${tender.id}`}
+                />
+              </>
+            ) : hasContent ? (
               <pre className="text-xs text-foreground font-mono whitespace-pre-wrap leading-relaxed bg-muted/30 rounded p-3 max-h-[500px] overflow-y-auto">
-                {tender.aiDraftPack || "No draft content yet."}
+                {tender.aiDraftPack}
               </pre>
-            )}
-
-            {canEdit && (
-              <p className="text-xs text-muted-foreground mt-2">
-                ⚠ Reviewers may edit this draft directly. All changes are saved immediately and reflected in the review workflow.
-              </p>
+            ) : (
+              <div className="text-center py-8 space-y-2">
+                <RotateCcw className="w-8 h-8 text-muted-foreground/40 mx-auto" />
+                <p className="text-sm text-muted-foreground">No Indian Govt. NIT format yet.</p>
+                <p className="text-xs text-muted-foreground">Click <strong>Regenerate NIT</strong> to generate a full GFR 2017 compliant NIT using this project's uploaded documents.</p>
+              </div>
             )}
           </div>
 
-          {/* ── Addendums Section ──────────────────────────────── */}
+          {/* ── Addendums ──────────────────────────────────────── */}
           <div className="px-4 pb-4 border-t border-blue-100 dark:border-blue-900 pt-3">
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-semibold text-foreground uppercase tracking-wide flex items-center gap-1.5">
-                <Paperclip className="w-3.5 h-3.5" />
-                Addendums / Corrigenda
+                <Paperclip className="w-3.5 h-3.5" />Addendums / Corrigenda
               </span>
               <div>
                 <input ref={fileRef} type="file" className="hidden" onChange={handleFileChange} data-testid={`input-addendum-file-${tender.id}`} />
@@ -420,8 +480,8 @@ function TenderDocPanel({ tender, projectId }: {
             {loadingAddendums ? (
               <div className="space-y-2">{[...Array(2)].map((_, i) => <Skeleton key={i} className="h-10 w-full" />)}</div>
             ) : (addendums ?? []).length === 0 ? (
-              <div className="text-center py-4 text-xs text-muted-foreground border border-dashed rounded-lg">
-                No addendums uploaded yet. Upload corrigenda, clarifications, or revised schedules.
+              <div className="text-center py-3 text-xs text-muted-foreground border border-dashed rounded-lg">
+                No addendums yet — upload corrigenda, clarification notices, or revised schedules.
               </div>
             ) : (
               <div className="space-y-2">
@@ -449,9 +509,6 @@ function TenderDocPanel({ tender, projectId }: {
                 ))}
               </div>
             )}
-            <p className="text-xs text-muted-foreground mt-2">
-              Addendums are numbered sequentially and visible to all reviewers. Upload amended BoQ, clarification notes, or revised NIT sections.
-            </p>
           </div>
         </div>
       )}
@@ -483,7 +540,7 @@ export default function Tenders() {
       { projectId, data: { ...data, estimatedValue: data.estimatedValue } },
       {
         onSuccess: () => {
-          toast({ title: "Tender created", description: "AI draft NIT pack generated (Indian Govt. format)." });
+          toast({ title: "Tender created", description: "AI-drafted NIT generated (Indian Govt. GFR 2017 format)." });
           qc.invalidateQueries({ queryKey: getListTendersQueryKey(projectId) });
           setOpen(false);
           form.reset();
@@ -521,13 +578,14 @@ export default function Tenders() {
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
           <h1 className="text-xl font-bold text-foreground">Tenders</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">AI-drafted NITs (Indian Govt. GFR 2017 format) — reviewed and edited before CPPP portal publication</p>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            AI-drafted NITs (GFR 2017 format) — edit, add addendums, get team approvals, then publish to CPPP
+          </p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>
             <Button data-testid="button-create-tender" className="gap-2">
-              <Plus className="w-4 h-4" />
-              New Tender
+              <Plus className="w-4 h-4" />New Tender
             </Button>
           </DialogTrigger>
           <DialogContent className="max-w-md">
@@ -608,11 +666,11 @@ export default function Tenders() {
           </CardContent>
         </Card>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-6">
           {(tenders ?? []).map(tender => (
             <Card key={tender.id} data-testid={`card-tender-${tender.id}`}>
               <CardContent className="py-4 px-5 space-y-3">
-                {/* Header row */}
+                {/* ── Header row ─────────────────────── */}
                 <div className="flex items-start gap-4">
                   <div className="flex-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2 mb-1">
@@ -633,13 +691,13 @@ export default function Tenders() {
                       {tender.closingDate && <span>Closes: {new Date(tender.closingDate).toLocaleDateString("en-IN")}</span>}
                       {tender.portalRef && (
                         <span className="flex items-center gap-1 text-teal-700 dark:text-teal-400 font-medium">
-                          <ExternalLink className="w-3 h-3" />
-                          CPPP Ref: {tender.portalRef}
+                          <ExternalLink className="w-3 h-3" />CPPP Ref: {tender.portalRef}
                         </span>
                       )}
                     </div>
                   </div>
 
+                  {/* Action buttons */}
                   <div className="flex items-center gap-2 flex-shrink-0 flex-wrap justify-end">
                     {tender.status === "draft" && (
                       <Button
@@ -649,17 +707,11 @@ export default function Tenders() {
                         onClick={() => handleSubmitForReview(tender.id)}
                         disabled={submitForReview.isPending}
                       >
-                        <Send className="w-3.5 h-3.5" />
-                        Submit for Review
+                        <Send className="w-3.5 h-3.5" />Submit for Review
                       </Button>
                     )}
                     {(tender.status === "under_review" || tender.status === "approved") && (
-                      <TenderReviewDialog
-                        tenderId={tender.id}
-                        projectId={projectId}
-                        tenderTitle={tender.title}
-                        currentStatus={tender.status}
-                      />
+                      <TenderReviewDialog tenderId={tender.id} projectId={projectId} tenderTitle={tender.title} currentStatus={tender.status} />
                     )}
                     {tender.status === "published" && (
                       <span className="text-xs text-teal-700 dark:text-teal-400 font-medium flex items-center gap-1">
@@ -679,7 +731,7 @@ export default function Tenders() {
                   <div className="pt-1 border-t border-border">
                     <p className="text-xs text-muted-foreground flex items-center gap-1.5">
                       <RefreshCw className="w-3 h-3 animate-spin" />
-                      Awaiting review from Procurement · Legal · Technical · Finance
+                      Awaiting review: Procurement · Legal · Technical · Finance
                     </p>
                   </div>
                 )}
@@ -693,16 +745,14 @@ export default function Tenders() {
                   <div className="pt-1 border-t border-border flex items-center gap-2">
                     <Globe className="w-3.5 h-3.5 text-teal-600" />
                     <p className="text-xs text-teal-700 dark:text-teal-400">
-                      Published on CPPP · Ref: <span className="font-mono font-bold">{tender.portalRef}</span>
+                      Published · Ref: <span className="font-mono font-bold">{tender.portalRef}</span>
                       {tender.portalPublishedAt && <span className="ml-1 text-muted-foreground">({formatDistanceToNow(new Date(tender.portalPublishedAt), { addSuffix: true })})</span>}
                     </p>
                   </div>
                 )}
 
-                {/* Editable AI draft + addendums panel */}
-                {tender.aiDraftPack && (
-                  <TenderDocPanel tender={tender} projectId={projectId} />
-                )}
+                {/* NIT Tender Pack — always shown */}
+                <TenderDocPanel tender={tender} projectId={projectId} />
               </CardContent>
             </Card>
           ))}
