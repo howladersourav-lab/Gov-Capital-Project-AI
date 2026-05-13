@@ -26,7 +26,7 @@ AI-powered government capital-projects funding, tendering & oversight platform t
 
 ## Where things live
 
-- `lib/db/src/schema/index.ts` — all 12 DB tables (projects, approvals, tenders, bids, reviews, reports, closures, audit-logs, knowledge-base, users, master-data, app-settings)
+- `lib/db/src/schema/index.ts` — all 13 DB tables (projects, approvals, tenders, bids, reviews, reports, closures, audit-logs, knowledge-base, users, master-data, app-settings, project-documents)
 - `lib/api-spec/openapi.yaml` — OpenAPI spec (source of truth for API contract)
 - `lib/api-zod/` — generated Zod schemas (from codegen)
 - `lib/api-client-react/` — generated TanStack Query hooks (from codegen)
@@ -59,6 +59,7 @@ GovCap covers 7 lifecycle stages (Intake → Approval → Tendering → Evaluati
 8. **Financing Agency Reports** — ISR/aide-mémoire/PCN report generation
 9. **Closure** — PCR generation and project archival
 10. **Audit Trail & Knowledge Base** — immutable audit log with AI attribution, searchable KB
+11. **Project Documents** — attach DPRs, feasibility studies, and reference files during project creation or from the project detail page; every uploaded document is auto-indexed into the Knowledge Base for AI-powered search
 
 ## Gotchas
 

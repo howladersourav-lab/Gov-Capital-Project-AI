@@ -28,6 +28,8 @@ export * from "./listAuditLogsParams";
 export * from "./listProjectsParams";
 export * from "./pipelineStage";
 export * from "./project";
+export * from "./projectDocumentInput";
+export * from "./projectDocumentMeta";
 export * from "./projectInput";
 export * from "./projectUpdate";
 export * from "./report";

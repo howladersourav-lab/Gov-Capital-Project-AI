@@ -222,6 +222,49 @@ export const AdvanceProjectStageResponse = zod.object({
 });
 
 /**
+ * @summary List documents attached to a project
+ */
+export const ListProjectDocumentsParams = zod.object({
+  projectId: zod.coerce.number(),
+});
+
+export const ListProjectDocumentsResponseItem = zod.object({
+  id: zod.number(),
+  projectId: zod.number(),
+  filename: zod.string(),
+  mimeType: zod.string(),
+  sizeBytes: zod.number(),
+  description: zod.string().nullish(),
+  uploadedAt: zod.coerce.date(),
+});
+export const ListProjectDocumentsResponse = zod.array(
+  ListProjectDocumentsResponseItem,
+);
+
+/**
+ * @summary Upload a document to a project
+ */
+export const UploadProjectDocumentParams = zod.object({
+  projectId: zod.coerce.number(),
+});
+
+export const UploadProjectDocumentBody = zod.object({
+  filename: zod.string(),
+  mimeType: zod.string(),
+  sizeBytes: zod.number(),
+  content: zod.string().describe("Base64-encoded file content"),
+  description: zod.string().nullish(),
+});
+
+/**
+ * @summary Delete a project document
+ */
+export const DeleteProjectDocumentParams = zod.object({
+  projectId: zod.coerce.number(),
+  documentId: zod.coerce.number(),
+});
+
+/**
  * @summary List approval flows for a project
  */
 export const ListApprovalsParams = zod.object({

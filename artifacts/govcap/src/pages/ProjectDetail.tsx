@@ -1,7 +1,8 @@
+import { useState, useRef, useCallback } from "react";
 import { useParams, Link } from "wouter";
-import { useGetProject, useUpdateProject, useAdvanceProjectStage, getGetProjectQueryKey } from "@workspace/api-client-react";
+import { useGetProject, useUpdateProject, useAdvanceProjectStage, getGetProjectQueryKey, useListProjectDocuments, getListProjectDocumentsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronRight, ClipboardCheck, FileText, BarChart3, ScrollText, XCircle, Sparkles, MapPin, Building2, DollarSign } from "lucide-react";
+import { ArrowLeft, ChevronRight, ClipboardCheck, FileText, BarChart3, ScrollText, XCircle, Sparkles, MapPin, Building2, DollarSign, Upload, X, Loader2, Trash2, FolderOpen } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -9,6 +10,174 @@ import { StatusBadge, RiskBadge, FundingBadge } from "@/components/StatusBadge";
 import { AiDraftPanel } from "@/components/AiDraftPanel";
 import { useToast } from "@/hooks/use-toast";
 import { formatDistanceToNow } from "date-fns";
+import { Input } from "@/components/ui/input";
+
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+interface PendingFile { file: File; description: string; status: "pending" | "uploading" | "done" | "error" }
+
+function MIME_ICON(mime: string) {
+  if (mime.startsWith("image/")) return "🖼️";
+  if (mime === "application/pdf") return "📄";
+  if (mime.includes("spreadsheet") || mime.includes("excel")) return "📊";
+  if (mime.includes("word") || mime.includes("document")) return "📝";
+  return "📎";
+}
+
+function formatBytes(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function DocumentsSection({ projectId }: { projectId: number }) {
+  const qc = useQueryClient();
+  const { toast } = useToast();
+  const [dragOver, setDragOver] = useState(false);
+  const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const { data: docs, isLoading } = useListProjectDocuments(projectId, {
+    query: { queryKey: getListProjectDocumentsQueryKey(projectId) },
+  });
+
+  const addFiles = useCallback((files: FileList | null) => {
+    if (!files) return;
+    const toAdd: PendingFile[] = [];
+    for (const file of Array.from(files)) {
+      if (file.size > 10 * 1024 * 1024) {
+        toast({ title: "File too large", description: `${file.name} exceeds 10 MB limit.`, variant: "destructive" });
+        continue;
+      }
+      toAdd.push({ file, description: "", status: "pending" });
+    }
+    setPendingFiles(prev => [...prev, ...toAdd]);
+  }, [toast]);
+
+  const setDesc = (i: number, v: string) => setPendingFiles(prev => prev.map((f, j) => j === i ? { ...f, description: v } : f));
+  const removeFile = (i: number) => setPendingFiles(prev => prev.filter((_, j) => j !== i));
+
+  async function uploadAll() {
+    setUploading(true);
+    for (let i = 0; i < pendingFiles.length; i++) {
+      if (pendingFiles[i].status !== "pending") continue;
+      setPendingFiles(prev => prev.map((f, j) => j === i ? { ...f, status: "uploading" } : f));
+      try {
+        const content = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = e => resolve(e.target!.result as string);
+          reader.onerror = reject;
+          reader.readAsDataURL(pendingFiles[i].file);
+        });
+        const res = await fetch(`${BASE}/api/projects/${projectId}/documents`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filename: pendingFiles[i].file.name, mimeType: pendingFiles[i].file.type || "application/octet-stream", sizeBytes: pendingFiles[i].file.size, content, description: pendingFiles[i].description || null }),
+        });
+        if (!res.ok) throw new Error();
+        setPendingFiles(prev => prev.map((f, j) => j === i ? { ...f, status: "done" } : f));
+      } catch {
+        setPendingFiles(prev => prev.map((f, j) => j === i ? { ...f, status: "error" } : f));
+      }
+    }
+    setUploading(false);
+    qc.invalidateQueries({ queryKey: getListProjectDocumentsQueryKey(projectId) });
+    toast({ title: "Documents uploaded", description: "Files attached and indexed in the Knowledge Base." });
+    setTimeout(() => setPendingFiles([]), 1500);
+  }
+
+  async function deleteDoc(docId: number, filename: string) {
+    await fetch(`${BASE}/api/projects/${projectId}/documents/${docId}`, { method: "DELETE" });
+    qc.invalidateQueries({ queryKey: getListProjectDocumentsQueryKey(projectId) });
+    toast({ title: "Document removed", description: `"${filename}" has been deleted.` });
+  }
+
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-sm font-semibold text-muted-foreground uppercase tracking-wide flex items-center gap-2">
+          <FolderOpen className="w-4 h-4" />
+          Project Documents
+          {docs && docs.length > 0 && <span className="ml-auto text-xs font-normal normal-case text-muted-foreground">{docs.length} file{docs.length !== 1 ? "s" : ""}</span>}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {/* Existing docs */}
+        {isLoading ? (
+          <div className="space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>
+        ) : docs && docs.length > 0 ? (
+          <div className="space-y-1.5">
+            {docs.map(doc => (
+              <div key={doc.id} className="flex items-center gap-3 p-2.5 rounded-lg border border-border bg-muted/20 group">
+                <span className="text-lg flex-shrink-0">{MIME_ICON(doc.mimeType)}</span>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-medium text-foreground truncate">{doc.filename}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {formatBytes(doc.sizeBytes)} · {formatDistanceToNow(new Date(doc.uploadedAt), { addSuffix: true })}
+                    {doc.description && ` · ${doc.description}`}
+                  </p>
+                </div>
+                <button
+                  onClick={() => deleteDoc(doc.id, doc.filename)}
+                  className="opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-red-50 hover:text-red-600 text-muted-foreground transition-all"
+                  title="Remove document"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-muted-foreground text-center py-2">No documents attached yet.</p>
+        )}
+
+        {/* Pending files queue */}
+        {pendingFiles.length > 0 && (
+          <div className="space-y-1.5 border-t border-border pt-3">
+            {pendingFiles.map((pf, i) => (
+              <div key={i} className="flex items-start gap-3 p-2.5 rounded-lg border border-dashed border-border bg-muted/30">
+                <FileText className="w-4 h-4 text-muted-foreground flex-shrink-0 mt-1" />
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-medium truncate">{pf.file.name} <span className="text-muted-foreground">({formatBytes(pf.file.size)})</span></p>
+                  {pf.status === "pending" && (
+                    <Input value={pf.description} onChange={e => setDesc(i, e.target.value)} placeholder="Description (optional)" className="mt-1 h-7 text-xs" />
+                  )}
+                </div>
+                <div className="flex-shrink-0 mt-0.5">
+                  {pf.status === "pending" && <button onClick={() => removeFile(i)} className="p-1 hover:text-red-600 text-muted-foreground"><X className="w-3.5 h-3.5" /></button>}
+                  {pf.status === "uploading" && <Loader2 className="w-4 h-4 animate-spin text-primary" />}
+                  {pf.status === "done" && <span className="text-green-600 text-xs font-medium">✓ Done</span>}
+                  {pf.status === "error" && <span className="text-red-600 text-xs font-medium">✗ Error</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* Upload area */}
+        <div
+          onDragOver={e => { e.preventDefault(); setDragOver(true); }}
+          onDragLeave={() => setDragOver(false)}
+          onDrop={e => { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files); }}
+          onClick={() => !uploading && fileInputRef.current?.click()}
+          className={`border-2 border-dashed rounded-xl p-4 text-center cursor-pointer transition-colors ${dragOver ? "border-primary bg-primary/5" : "border-border hover:border-primary/40 hover:bg-muted/30"} ${uploading ? "pointer-events-none opacity-60" : ""}`}
+        >
+          <Upload className="w-5 h-5 mx-auto mb-1.5 text-muted-foreground" />
+          <p className="text-xs font-medium text-foreground">Drop files or click to attach</p>
+          <p className="text-xs text-muted-foreground mt-0.5">PDF, DOCX, XLSX, images — max 10 MB · Auto-indexed in Knowledge Base</p>
+          <input ref={fileInputRef} type="file" multiple className="hidden" onChange={e => { addFiles(e.target.files); e.target.value = ""; }} />
+        </div>
+
+        {pendingFiles.some(f => f.status === "pending") && (
+          <Button onClick={uploadAll} disabled={uploading} size="sm" className="w-full gap-2">
+            {uploading ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />Uploading…</> : <><Upload className="w-3.5 h-3.5" />Upload {pendingFiles.filter(f => f.status === "pending").length} file{pendingFiles.filter(f => f.status === "pending").length !== 1 ? "s" : ""}</>}
+          </Button>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
 
 const STAGES = ["intake", "approval", "tendering", "evaluation", "oversight", "closure"];
 const STAGE_LABELS: Record<string, string> = { intake: "Intake", approval: "Approval", tendering: "Tendering", evaluation: "Evaluation", oversight: "Oversight", closure: "Closure" };
@@ -201,6 +370,9 @@ export default function ProjectDetail() {
           </CardContent>
         </Card>
       )}
+
+      {/* Documents */}
+      <DocumentsSection projectId={projectId} />
     </div>
   );
 }

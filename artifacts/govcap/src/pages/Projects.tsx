@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { useState, useRef, useCallback } from "react";
 import { Link, useLocation } from "wouter";
 import { useListProjects, useCreateProject, useDeleteProject, getListProjectsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Plus, Search, FolderKanban, ChevronRight, Trash2, AlertTriangle } from "lucide-react";
+import { Plus, Search, FolderKanban, ChevronRight, Trash2, AlertTriangle, Upload, FileText, X, CheckCircle2, Loader2 } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,8 +32,18 @@ const createSchema = z.object({
 
 type CreateForm = z.infer<typeof createSchema>;
 
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+interface PendingFile { file: File; description: string; status: "pending" | "uploading" | "done" | "error" }
+
 function CreateProjectDialog() {
   const [open, setOpen] = useState(false);
+  const [step, setStep] = useState<1 | 2>(1);
+  const [createdProjectId, setCreatedProjectId] = useState<number | null>(null);
+  const [pendingFiles, setPendingFiles] = useState<PendingFile[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const { toast } = useToast();
   const qc = useQueryClient();
   const create = useCreateProject();
@@ -43,23 +53,87 @@ function CreateProjectDialog() {
     defaultValues: { title: "", fundingSource: "", implementingAgency: "", sector: "", estimatedCost: 0, currency: "INR", location: "", description: "" },
   });
 
+  function handleClose(o: boolean) {
+    if (!o) {
+      setOpen(false);
+      setStep(1);
+      setCreatedProjectId(null);
+      setPendingFiles([]);
+      setUploading(false);
+      form.reset();
+    } else {
+      setOpen(true);
+    }
+  }
+
   const onSubmit = (data: CreateForm) => {
     create.mutate(
       { data: { ...data, estimatedCost: data.estimatedCost } },
       {
-        onSuccess: () => {
-          toast({ title: "Project created", description: "The project has been onboarded successfully." });
+        onSuccess: (project) => {
           qc.invalidateQueries({ queryKey: getListProjectsQueryKey() });
-          setOpen(false);
-          form.reset();
+          setCreatedProjectId(project.id);
+          setStep(2);
         },
         onError: () => toast({ title: "Error", description: "Failed to create project.", variant: "destructive" }),
       }
     );
   };
 
+  const addFiles = useCallback((files: FileList | null) => {
+    if (!files) return;
+    const toAdd: PendingFile[] = [];
+    for (const file of Array.from(files)) {
+      if (file.size > 10 * 1024 * 1024) {
+        toast({ title: "File too large", description: `${file.name} exceeds 10 MB limit.`, variant: "destructive" });
+        continue;
+      }
+      if (pendingFiles.some(f => f.file.name === file.name)) continue;
+      toAdd.push({ file, description: "", status: "pending" });
+    }
+    setPendingFiles(prev => [...prev, ...toAdd]);
+  }, [pendingFiles, toast]);
+
+  const removeFile = (idx: number) => setPendingFiles(prev => prev.filter((_, i) => i !== idx));
+  const setDesc = (idx: number, desc: string) => setPendingFiles(prev => prev.map((f, i) => i === idx ? { ...f, description: desc } : f));
+
+  async function uploadAllAndFinish() {
+    if (!createdProjectId) return;
+    setUploading(true);
+    const pending = pendingFiles.filter(f => f.status === "pending");
+    for (let i = 0; i < pendingFiles.length; i++) {
+      if (pendingFiles[i].status !== "pending") continue;
+      setPendingFiles(prev => prev.map((f, j) => j === i ? { ...f, status: "uploading" } : f));
+      try {
+        const content = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = e => resolve(e.target!.result as string);
+          reader.onerror = reject;
+          reader.readAsDataURL(pendingFiles[i].file);
+        });
+        await fetch(`${BASE}/api/projects/${createdProjectId}/documents`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filename: pendingFiles[i].file.name, mimeType: pendingFiles[i].file.type || "application/octet-stream", sizeBytes: pendingFiles[i].file.size, content, description: pendingFiles[i].description || null }),
+        });
+        setPendingFiles(prev => prev.map((f, j) => j === i ? { ...f, status: "done" } : f));
+      } catch {
+        setPendingFiles(prev => prev.map((f, j) => j === i ? { ...f, status: "error" } : f));
+      }
+    }
+    setUploading(false);
+    const count = pending.length;
+    toast({ title: "Project created", description: count > 0 ? `Project onboarded with ${count} document${count > 1 ? "s" : ""} attached.` : "Project onboarded successfully." });
+    handleClose(false);
+  }
+
+  function skipAndFinish() {
+    toast({ title: "Project created", description: "Project onboarded successfully. You can upload documents from the project detail page." });
+    handleClose(false);
+  }
+
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={handleClose}>
       <DialogTrigger asChild>
         <Button data-testid="button-create-project" className="gap-2">
           <Plus className="w-4 h-4" />
@@ -68,122 +142,192 @@ function CreateProjectDialog() {
       </DialogTrigger>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Onboard New Capital Project</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            {step === 1 ? "Onboard New Capital Project" : "Attach Project Documents"}
+            <span className="ml-auto text-xs font-normal text-muted-foreground">Step {step} of 2</span>
+          </DialogTitle>
         </DialogHeader>
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <FormField control={form.control} name="title" render={({ field }) => (
-              <FormItem>
-                <FormLabel>Project Title</FormLabel>
-                <FormControl><Input data-testid="input-project-title" placeholder="e.g. Northern Highway Rehabilitation Phase 2" {...field} /></FormControl>
-                <FormMessage />
-              </FormItem>
-            )} />
-            <FormField control={form.control} name="description" render={({ field }) => (
-              <FormItem>
-                <FormLabel>Description</FormLabel>
-                <FormControl><Input data-testid="input-project-description" placeholder="Brief project description" {...field} /></FormControl>
-                <FormMessage />
-              </FormItem>
-            )} />
-            <div className="grid grid-cols-2 gap-4">
-              <FormField control={form.control} name="fundingSource" render={({ field }) => (
+
+        {step === 1 && (
+          <Form {...form}>
+            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+              <FormField control={form.control} name="title" render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Funding Source</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value}>
-                    <FormControl>
-                      <SelectTrigger data-testid="select-funding-source">
-                        <SelectValue placeholder="Select source" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="government_own">Government Own</SelectItem>
-                      <SelectItem value="development_fund">Development Fund</SelectItem>
-                      <SelectItem value="world_bank">World Bank</SelectItem>
-                      <SelectItem value="mdb">MDB</SelectItem>
-                      <SelectItem value="donor">Donor</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <FormLabel>Project Title</FormLabel>
+                  <FormControl><Input data-testid="input-project-title" placeholder="e.g. Northern Highway Rehabilitation Phase 2" {...field} /></FormControl>
                   <FormMessage />
                 </FormItem>
               )} />
-              <FormField control={form.control} name="sector" render={({ field }) => (
+              <FormField control={form.control} name="description" render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Sector</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value ?? ""}>
-                    <FormControl>
-                      <SelectTrigger data-testid="select-sector">
-                        <SelectValue placeholder="Select sector" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="transport">Transport</SelectItem>
-                      <SelectItem value="energy">Energy</SelectItem>
-                      <SelectItem value="water">Water & Sanitation</SelectItem>
-                      <SelectItem value="health">Health</SelectItem>
-                      <SelectItem value="education">Education</SelectItem>
-                      <SelectItem value="agriculture">Agriculture</SelectItem>
-                      <SelectItem value="ict">ICT</SelectItem>
-                      <SelectItem value="housing">Housing</SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <FormLabel>Description</FormLabel>
+                  <FormControl><Input data-testid="input-project-description" placeholder="Brief project description" {...field} /></FormControl>
                   <FormMessage />
                 </FormItem>
               )} />
+              <div className="grid grid-cols-2 gap-4">
+                <FormField control={form.control} name="fundingSource" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Funding Source</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-funding-source">
+                          <SelectValue placeholder="Select source" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="government_own">Government Own</SelectItem>
+                        <SelectItem value="development_fund">Development Fund</SelectItem>
+                        <SelectItem value="world_bank">World Bank</SelectItem>
+                        <SelectItem value="mdb">MDB</SelectItem>
+                        <SelectItem value="donor">Donor</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+                <FormField control={form.control} name="sector" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Sector</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value ?? ""}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-sector">
+                          <SelectValue placeholder="Select sector" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="transport">Transport</SelectItem>
+                        <SelectItem value="energy">Energy</SelectItem>
+                        <SelectItem value="water">Water & Sanitation</SelectItem>
+                        <SelectItem value="health">Health</SelectItem>
+                        <SelectItem value="education">Education</SelectItem>
+                        <SelectItem value="agriculture">Agriculture</SelectItem>
+                        <SelectItem value="ict">ICT</SelectItem>
+                        <SelectItem value="housing">Housing</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+              </div>
+              <FormField control={form.control} name="implementingAgency" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Implementing Agency</FormLabel>
+                  <FormControl><Input data-testid="input-implementing-agency" placeholder="e.g. Federal Ministry of Works" {...field} /></FormControl>
+                  <FormMessage />
+                </FormItem>
+              )} />
+              <div className="grid grid-cols-2 gap-4">
+                <FormField control={form.control} name="estimatedCost" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Estimated Cost</FormLabel>
+                    <FormControl><Input data-testid="input-estimated-cost" type="number" placeholder="0" {...field} /></FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+                <FormField control={form.control} name="currency" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Currency</FormLabel>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                      <FormControl>
+                        <SelectTrigger data-testid="select-currency">
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="INR">INR</SelectItem>
+                        <SelectItem value="USD">USD</SelectItem>
+                        <SelectItem value="EUR">EUR</SelectItem>
+                        <SelectItem value="GBP">GBP</SelectItem>
+                        <SelectItem value="NGN">NGN</SelectItem>
+                        <SelectItem value="KES">KES</SelectItem>
+                        <SelectItem value="GHS">GHS</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+              </div>
+              <FormField control={form.control} name="location" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Location</FormLabel>
+                  <FormControl><Input data-testid="input-location" placeholder="e.g. Kano State, Nigeria" {...field} /></FormControl>
+                  <FormMessage />
+                </FormItem>
+              )} />
+              <div className="flex gap-3 pt-2">
+                <Button type="submit" disabled={create.isPending} data-testid="button-submit-project" className="flex-1">
+                  {create.isPending ? "Creating..." : "Create Project & Continue"}
+                </Button>
+                <Button type="button" variant="outline" onClick={() => handleClose(false)}>Cancel</Button>
+              </div>
+            </form>
+          </Form>
+        )}
+
+        {step === 2 && (
+          <div className="space-y-4">
+            <div className="flex items-start gap-3 p-3 rounded-lg bg-green-50 border border-green-200">
+              <CheckCircle2 className="w-5 h-5 text-green-600 flex-shrink-0 mt-0.5" />
+              <div>
+                <p className="text-sm font-medium text-green-800">Project created successfully</p>
+                <p className="text-xs text-green-600 mt-0.5">Attach DPRs, technical reports, feasibility studies, or any reference documents. They will be searchable in the Knowledge Base.</p>
+              </div>
             </div>
-            <FormField control={form.control} name="implementingAgency" render={({ field }) => (
-              <FormItem>
-                <FormLabel>Implementing Agency</FormLabel>
-                <FormControl><Input data-testid="input-implementing-agency" placeholder="e.g. Federal Ministry of Works" {...field} /></FormControl>
-                <FormMessage />
-              </FormItem>
-            )} />
-            <div className="grid grid-cols-2 gap-4">
-              <FormField control={form.control} name="estimatedCost" render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Estimated Cost</FormLabel>
-                  <FormControl><Input data-testid="input-estimated-cost" type="number" placeholder="0" {...field} /></FormControl>
-                  <FormMessage />
-                </FormItem>
-              )} />
-              <FormField control={form.control} name="currency" render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Currency</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value}>
-                    <FormControl>
-                      <SelectTrigger data-testid="select-currency">
-                        <SelectValue />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="INR">INR</SelectItem>
-                      <SelectItem value="USD">USD</SelectItem>
-                      <SelectItem value="EUR">EUR</SelectItem>
-                      <SelectItem value="GBP">GBP</SelectItem>
-                      <SelectItem value="NGN">NGN</SelectItem>
-                      <SelectItem value="KES">KES</SelectItem>
-                      <SelectItem value="GHS">GHS</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )} />
+
+            {/* Drop zone */}
+            <div
+              onDragOver={e => { e.preventDefault(); setDragOver(true); }}
+              onDragLeave={() => setDragOver(false)}
+              onDrop={e => { e.preventDefault(); setDragOver(false); addFiles(e.dataTransfer.files); }}
+              onClick={() => fileInputRef.current?.click()}
+              className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-colors ${dragOver ? "border-primary bg-primary/5" : "border-border hover:border-primary/50 hover:bg-muted/40"}`}
+            >
+              <Upload className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
+              <p className="text-sm font-medium text-foreground">Drop files here or click to browse</p>
+              <p className="text-xs text-muted-foreground mt-1">PDF, DOCX, XLSX, images — max 10 MB each</p>
+              <input ref={fileInputRef} type="file" multiple className="hidden" onChange={e => addFiles(e.target.files)} />
             </div>
-            <FormField control={form.control} name="location" render={({ field }) => (
-              <FormItem>
-                <FormLabel>Location</FormLabel>
-                <FormControl><Input data-testid="input-location" placeholder="e.g. Kano State, Nigeria" {...field} /></FormControl>
-                <FormMessage />
-              </FormItem>
-            )} />
-            <div className="flex gap-3 pt-2">
-              <Button type="submit" disabled={create.isPending} data-testid="button-submit-project" className="flex-1">
-                {create.isPending ? "Creating..." : "Create Project"}
+
+            {/* File list */}
+            {pendingFiles.length > 0 && (
+              <div className="space-y-2 max-h-48 overflow-y-auto">
+                {pendingFiles.map((pf, i) => (
+                  <div key={i} className="flex items-start gap-3 p-2.5 rounded-lg border border-border bg-muted/30">
+                    <FileText className="w-5 h-5 text-muted-foreground flex-shrink-0 mt-0.5" />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs font-medium text-foreground truncate">{pf.file.name}</p>
+                      <p className="text-xs text-muted-foreground">{(pf.file.size / 1024).toFixed(0)} KB</p>
+                      {pf.status === "pending" && (
+                        <Input
+                          value={pf.description}
+                          onChange={e => setDesc(i, e.target.value)}
+                          placeholder="Brief description (optional)"
+                          className="mt-1.5 h-7 text-xs"
+                        />
+                      )}
+                    </div>
+                    <div className="flex-shrink-0">
+                      {pf.status === "pending" && <button onClick={() => removeFile(i)} className="p-1 hover:text-red-600 text-muted-foreground"><X className="w-3.5 h-3.5" /></button>}
+                      {pf.status === "uploading" && <Loader2 className="w-4 h-4 animate-spin text-primary" />}
+                      {pf.status === "done" && <CheckCircle2 className="w-4 h-4 text-green-600" />}
+                      {pf.status === "error" && <X className="w-4 h-4 text-red-600" />}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex gap-3 pt-1">
+              <Button onClick={uploadAllAndFinish} disabled={uploading} className="flex-1">
+                {uploading ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Uploading…</> : pendingFiles.length > 0 ? `Upload ${pendingFiles.filter(f => f.status === "pending").length} file${pendingFiles.filter(f => f.status === "pending").length !== 1 ? "s" : ""} & Finish` : "Finish"}
               </Button>
-              <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+              {!uploading && (
+                <Button type="button" variant="outline" onClick={skipAndFinish}>Skip</Button>
+              )}
             </div>
-          </form>
-        </Form>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

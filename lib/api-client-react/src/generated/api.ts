@@ -37,6 +37,8 @@ import type {
   ListProjectsParams,
   PipelineStage,
   Project,
+  ProjectDocumentInput,
+  ProjectDocumentMeta,
   ProjectInput,
   ProjectUpdate,
   Report,
@@ -661,6 +663,276 @@ export const useAdvanceProjectStage = <
   TContext
 > => {
   return useMutation(getAdvanceProjectStageMutationOptions(options));
+};
+
+/**
+ * @summary List documents attached to a project
+ */
+export const getListProjectDocumentsUrl = (projectId: number) => {
+  return `/api/projects/${projectId}/documents`;
+};
+
+export const listProjectDocuments = async (
+  projectId: number,
+  options?: RequestInit,
+): Promise<ProjectDocumentMeta[]> => {
+  return customFetch<ProjectDocumentMeta[]>(
+    getListProjectDocumentsUrl(projectId),
+    {
+      ...options,
+      method: "GET",
+    },
+  );
+};
+
+export const getListProjectDocumentsQueryKey = (projectId: number) => {
+  return [`/api/projects/${projectId}/documents`] as const;
+};
+
+export const getListProjectDocumentsQueryOptions = <
+  TData = Awaited<ReturnType<typeof listProjectDocuments>>,
+  TError = ErrorType<unknown>,
+>(
+  projectId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listProjectDocuments>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+) => {
+  const { query: queryOptions, request: requestOptions } = options ?? {};
+
+  const queryKey =
+    queryOptions?.queryKey ?? getListProjectDocumentsQueryKey(projectId);
+
+  const queryFn: QueryFunction<
+    Awaited<ReturnType<typeof listProjectDocuments>>
+  > = ({ signal }) =>
+    listProjectDocuments(projectId, { signal, ...requestOptions });
+
+  return {
+    queryKey,
+    queryFn,
+    enabled: !!projectId,
+    ...queryOptions,
+  } as UseQueryOptions<
+    Awaited<ReturnType<typeof listProjectDocuments>>,
+    TError,
+    TData
+  > & { queryKey: QueryKey };
+};
+
+export type ListProjectDocumentsQueryResult = NonNullable<
+  Awaited<ReturnType<typeof listProjectDocuments>>
+>;
+export type ListProjectDocumentsQueryError = ErrorType<unknown>;
+
+/**
+ * @summary List documents attached to a project
+ */
+
+export function useListProjectDocuments<
+  TData = Awaited<ReturnType<typeof listProjectDocuments>>,
+  TError = ErrorType<unknown>,
+>(
+  projectId: number,
+  options?: {
+    query?: UseQueryOptions<
+      Awaited<ReturnType<typeof listProjectDocuments>>,
+      TError,
+      TData
+    >;
+    request?: SecondParameter<typeof customFetch>;
+  },
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+  const queryOptions = getListProjectDocumentsQueryOptions(projectId, options);
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & {
+    queryKey: QueryKey;
+  };
+
+  return { ...query, queryKey: queryOptions.queryKey };
+}
+
+/**
+ * @summary Upload a document to a project
+ */
+export const getUploadProjectDocumentUrl = (projectId: number) => {
+  return `/api/projects/${projectId}/documents`;
+};
+
+export const uploadProjectDocument = async (
+  projectId: number,
+  projectDocumentInput: ProjectDocumentInput,
+  options?: RequestInit,
+): Promise<ProjectDocumentMeta> => {
+  return customFetch<ProjectDocumentMeta>(
+    getUploadProjectDocumentUrl(projectId),
+    {
+      ...options,
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...options?.headers },
+      body: JSON.stringify(projectDocumentInput),
+    },
+  );
+};
+
+export const getUploadProjectDocumentMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof uploadProjectDocument>>,
+    TError,
+    { projectId: number; data: BodyType<ProjectDocumentInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof uploadProjectDocument>>,
+  TError,
+  { projectId: number; data: BodyType<ProjectDocumentInput> },
+  TContext
+> => {
+  const mutationKey = ["uploadProjectDocument"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof uploadProjectDocument>>,
+    { projectId: number; data: BodyType<ProjectDocumentInput> }
+  > = (props) => {
+    const { projectId, data } = props ?? {};
+
+    return uploadProjectDocument(projectId, data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UploadProjectDocumentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof uploadProjectDocument>>
+>;
+export type UploadProjectDocumentMutationBody = BodyType<ProjectDocumentInput>;
+export type UploadProjectDocumentMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Upload a document to a project
+ */
+export const useUploadProjectDocument = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof uploadProjectDocument>>,
+    TError,
+    { projectId: number; data: BodyType<ProjectDocumentInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof uploadProjectDocument>>,
+  TError,
+  { projectId: number; data: BodyType<ProjectDocumentInput> },
+  TContext
+> => {
+  return useMutation(getUploadProjectDocumentMutationOptions(options));
+};
+
+/**
+ * @summary Delete a project document
+ */
+export const getDeleteProjectDocumentUrl = (
+  projectId: number,
+  documentId: number,
+) => {
+  return `/api/projects/${projectId}/documents/${documentId}`;
+};
+
+export const deleteProjectDocument = async (
+  projectId: number,
+  documentId: number,
+  options?: RequestInit,
+): Promise<void> => {
+  return customFetch<void>(getDeleteProjectDocumentUrl(projectId, documentId), {
+    ...options,
+    method: "DELETE",
+  });
+};
+
+export const getDeleteProjectDocumentMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteProjectDocument>>,
+    TError,
+    { projectId: number; documentId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof deleteProjectDocument>>,
+  TError,
+  { projectId: number; documentId: number },
+  TContext
+> => {
+  const mutationKey = ["deleteProjectDocument"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof deleteProjectDocument>>,
+    { projectId: number; documentId: number }
+  > = (props) => {
+    const { projectId, documentId } = props ?? {};
+
+    return deleteProjectDocument(projectId, documentId, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type DeleteProjectDocumentMutationResult = NonNullable<
+  Awaited<ReturnType<typeof deleteProjectDocument>>
+>;
+
+export type DeleteProjectDocumentMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Delete a project document
+ */
+export const useDeleteProjectDocument = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof deleteProjectDocument>>,
+    TError,
+    { projectId: number; documentId: number },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof deleteProjectDocument>>,
+  TError,
+  { projectId: number; documentId: number },
+  TContext
+> => {
+  return useMutation(getDeleteProjectDocumentMutationOptions(options));
 };
 
 /**

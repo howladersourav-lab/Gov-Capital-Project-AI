@@ -365,6 +365,27 @@ export interface AuditLog {
   createdAt: string;
 }
 
+export interface ProjectDocumentMeta {
+  id: number;
+  projectId: number;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  /** @nullable */
+  description?: string | null;
+  uploadedAt: string;
+}
+
+export interface ProjectDocumentInput {
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  /** Base64-encoded file content */
+  content: string;
+  /** @nullable */
+  description?: string | null;
+}
+
 export interface KnowledgeEntry {
   id: number;
   title: string;
