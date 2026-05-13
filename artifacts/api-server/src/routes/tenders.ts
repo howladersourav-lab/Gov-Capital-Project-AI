@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { eq, and } from "drizzle-orm";
-import { db, tendersTable, bidsTable, auditLogsTable, tenderReviewsTable, projectDocumentsTable } from "@workspace/db";
+import { db, tendersTable, bidsTable, auditLogsTable, tenderReviewsTable, projectDocumentsTable, projectsTable } from "@workspace/db";
 import {
   CreateTenderBody,
   UpdateTenderBody,
@@ -21,6 +21,375 @@ function coerceTender(t: typeof tendersTable.$inferSelect) {
   return { ...t, estimatedValue: t.estimatedValue != null ? Number(t.estimatedValue) : null };
 }
 
+function formatINR(amount: number): string {
+  if (amount >= 1e7) return `₹${(amount / 1e7).toFixed(2)} Crore`;
+  if (amount >= 1e5) return `₹${(amount / 1e5).toFixed(2)} Lakh`;
+  return `₹${amount.toLocaleString("en-IN")}`;
+}
+
+function buildIndianGovtTenderPack(params: {
+  title: string;
+  procurementMethod: string;
+  estimatedValue: number | null;
+  currency: string;
+  closingDate: string | null;
+  tenderId: number;
+  projectTitle: string;
+  agency: string;
+  sector: string;
+  location: string;
+  docs: Array<{ filename: string; description?: string | null }>;
+}): string {
+  const { title, procurementMethod, estimatedValue, currency, tenderId, projectTitle, agency, sector, location, docs, closingDate } = params;
+
+  const nitNo = `${agency.substring(0, 3).toUpperCase()}/NIT/${new Date().getFullYear()}-${String(new Date().getFullYear() + 1).slice(2)}/${String(tenderId).padStart(3, "0")}`;
+  const method = procurementMethod.replace(/_/g, " ").toUpperCase();
+  const isINR = currency === "INR" || currency === "₹";
+  const valueStr = estimatedValue
+    ? (isINR ? formatINR(estimatedValue) : `${currency} ${estimatedValue.toLocaleString()}`)
+    : "As per Schedule of Quantities";
+  const emd = estimatedValue ? (isINR ? formatINR(Math.min(estimatedValue * 0.02, 20000000)) : `${currency} ${(estimatedValue * 0.02).toLocaleString()}`) : "2% of Bid Value";
+  const integrityPact = estimatedValue && (isINR ? estimatedValue >= 1e7 : false) ? "Yes (mandatory for contracts ≥ ₹1 Crore)" : "Not applicable";
+  const closingStr = closingDate ? new Date(closingDate).toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" }) : "As notified on CPPP";
+  const today = new Date().toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" });
+
+  const docSection = docs.length > 0
+    ? `━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 0 — REFERENCE PROJECT DOCUMENTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The following project documents are referenced in the preparation of this NIT and are available for inspection at the office of ${agency}:
+
+${docs.map((d, i) => `  ${i + 1}. ${d.filename}${d.description ? `\n     ${d.description}` : ""}`).join("\n")}
+
+Prospective bidders are advised to study these documents before submitting their bids.
+
+`
+    : "";
+
+  return `════════════════════════════════════════════════════════════
+GOVERNMENT OF INDIA
+${agency.toUpperCase()}
+════════════════════════════════════════════════════════════
+
+⚠  AI-DRAFTED — FOR INTERNAL REVIEW ONLY
+   Not for public release until approved by Procurement,
+   Legal, Technical & Finance teams and issued through CPPP
+
+════════════════════════════════════════════════════════════
+NOTICE INVITING TENDER (NIT)
+════════════════════════════════════════════════════════════
+
+NIT No.          : ${nitNo}
+Date of Issue    : ${today}
+Procurement Mode : ${method} (e-Procurement)
+Portal           : Central Public Procurement Portal (CPPP)
+                   www.eprocure.gov.in
+Sector           : ${sector}
+Location         : ${location}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+NAME OF WORK
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+"${title}"
+Project: ${projectTitle}
+
+Estimated Cost Put to Tender : ${valueStr}
+Earnest Money Deposit (EMD)  : ${emd}
+Period of Completion         : As per Schedule of Work
+Last Date for Bid Submission : ${closingStr}
+Integrity Pact               : ${integrityPact}
+
+${docSection}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 1 — INSTRUCTIONS TO BIDDERS (ITB)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[As per General Financial Rules (GFR) 2017 — Rule 149 & 160]
+
+1.1  ELIGIBILITY CRITERIA
+
+  (a) The bidder must be a registered firm/company/entity legally
+      constituted under applicable Indian law.
+
+  (b) The bidder must not be blacklisted/debarred by any Central
+      Government Ministry, State Government, or PSU.
+
+  (c) Financial Qualification:
+      — Minimum Average Annual Turnover: ${estimatedValue ? (isINR ? formatINR(estimatedValue * 0.3) : `${currency} ${(estimatedValue * 0.3).toLocaleString()}`) : "30% of Estimated Cost"} (last 3 financial years)
+      — Net Worth must be positive in last audited financial year.
+
+  (d) Technical Qualification:
+      — Satisfactory completion of at least one similar work of value
+        not less than ${estimatedValue ? (isINR ? formatINR(estimatedValue * 0.8) : `${currency} ${(estimatedValue * 0.8).toLocaleString()}`) : "80% of Estimated Cost"} in the last 7 years;
+        OR two similar works each costing not less than ${estimatedValue ? (isINR ? formatINR(estimatedValue * 0.5) : `${currency} ${(estimatedValue * 0.5).toLocaleString()}`) : "50% of Estimated Cost"}.
+
+  (e) Make in India: Preference shall be given to domestically
+      manufactured goods/services as per Public Procurement
+      (Preference to Make in India) Order, 2017 and amendments thereof.
+
+  (f) MSME Preference: Registered Micro and Small Enterprises (MSEs)
+      shall be eligible for benefits as per Public Procurement Policy
+      for Micro and Small Enterprises (MSEs) Order, 2012.
+
+1.2  EARNEST MONEY DEPOSIT (EMD)
+
+  Amount : ${emd}
+  Mode   : Demand Draft / Banker's Cheque / Bank Guarantee / Online
+           NEFT-RTGS to the designated account of ${agency}.
+  
+  EMD exemption: MSEs registered with NSIC/Udyam are exempt from
+  depositing EMD up to the monetary limit registered with NSIC.
+  Startup entities recognised by DPIIT are also exempt.
+
+1.3  BID SECURITY DECLARATION (BSD)
+
+  In lieu of EMD, bidders may submit a Bid Security Declaration as
+  per OM No. F.9/4/2020-PPD dated 12.11.2020 of MoF (DoE).
+
+1.4  BID VALIDITY
+
+  Bids shall remain valid for a period of 180 (One Hundred and Eighty)
+  days from the last date of submission of bids. Extension may be
+  sought; bidders have the right to refuse without forfeiture.
+
+1.5  e-PROCUREMENT (MANDATORY)
+
+  All bids shall be submitted EXCLUSIVELY through the Central Public
+  Procurement Portal (CPPP) at www.eprocure.gov.in. Physical/manual
+  bids shall NOT be accepted.
+
+  Bidders must possess a valid Class-III Digital Signature Certificate
+  (DSC) issued by a Certifying Authority authorised by CCA, India.
+
+  Helpdesk: 1800-3070-2232 (Toll Free) | support-eprocure@gov.in
+
+1.6  BID OPENING
+
+  Technical bids shall be opened online on the CPPP portal on the
+  scheduled date in the presence of bidder representatives who may
+  log in to the portal. Financial bids of only technically qualified
+  bidders shall be opened subsequently.
+
+1.7  INTEGRITY PACT${integrityPact !== "Not applicable" ? `
+
+  As per CVC guidelines, an Integrity Pact shall be executed between
+  ${agency} and every bidder. The Integrity Pact proforma is annexed
+  to this bid document. Non-submission of signed Integrity Pact shall
+  render the bid non-responsive.` : "\n  Not applicable for this contract value."}
+
+1.8  CONFLICT OF INTEREST
+
+  Bidders found to have a conflict of interest with other bidders
+  or with the Employer shall be disqualified. Related parties (as per
+  Companies Act 2013) must disclose such relationships.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 2 — SCHEDULE OF QUANTITIES / BILL OF QUANTITIES (BoQ)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[CPWD / PWD Standard Format — Item Rate Contract]
+
+Name of Work: ${title}
+Estimated Cost: ${valueStr}
+
+Note: Quantities are indicative. Bidders must verify independently.
+All items are subject to IS Codes and CPWD Specifications.
+
+S.No  Description of Item           Unit  Qty.  Rate(₹)  Amount(₹)
+──────────────────────────────────────────────────────────────────────
+
+PART A — CIVIL WORKS
+A1    Site preparation & clearing    Ha   TBD    ——       __________
+A2    Earthwork in excavation        Cum  TBD    ——       __________
+A3    PCC M15 (1:2:4)               Cum  TBD    ——       __________
+A4    RCC M25 incl. shuttering      Cum  TBD    ——       __________
+A5    Brick masonry 1:6 CM          Cum  TBD    ——       __________
+A6    Plaster 12mm 1:6 CM           Sqm  TBD    ——       __________
+A7    Flooring & finishing           Sqm  TBD    ——       __________
+                                    Sub-total (A)        __________
+
+PART B — STRUCTURAL / SPECIALISED WORKS
+B1    Structural steel fabrication   MT   TBD    ——       __________
+B2    Roofing / cladding             Sqm  TBD    ——       __________
+B3    Doors, windows & glazing       Nos  TBD    ——       __________
+                                    Sub-total (B)        __________
+
+PART C — MECHANICAL, ELECTRICAL & PLUMBING (MEP)
+C1    Water supply & plumbing        LS   1      ——       __________
+C2    Internal electrification       LS   1      ——       __________
+C3    Firefighting system            LS   1      ——       __________
+C4    HVAC / ventilation             LS   1      ——       __________
+                                    Sub-total (C)        __________
+
+PART D — EXTERNAL DEVELOPMENT
+D1    Roads, paths & paving          Sqm  TBD    ——       __________
+D2    Landscaping & plantation        LS   1      ——       __________
+D3    External electrification        LS   1      ——       __________
+D4    Boundary wall & gate           Rmt  TBD    ——       __________
+                                    Sub-total (D)        __________
+
+──────────────────────────────────────────────────────────────────────
+                           GROSS TOTAL (A+B+C+D)        __________
+      GST @ applicable rate (to be quoted separately)   __________
+                           TOTAL BID VALUE               __________
+──────────────────────────────────────────────────────────────────────
+
+Note: Rates shall be inclusive of all taxes except GST. GST shall
+be reimbursed at actuals on submission of valid tax invoice.
+Input Tax Credit (ITC) availed by the contractor shall be deducted.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 3 — EVALUATION CRITERIA
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+[Two-Envelope / Two-Stage Bidding System as per GFR 2017]
+
+STAGE 1 — TECHNICAL BID (Pass/Fail)
+
+  Documents to be submitted in Envelope-I (Technical Bid):
+  □ Certificate of Incorporation / Partnership Deed
+  □ GST Registration Certificate (GSTIN)
+  □ PAN Card
+  □ MSME/Udyam Registration Certificate (if applicable)
+  □ Valid EPF & ESIC Registration
+  □ Audited Balance Sheets & P&L (last 3 years)
+  □ Work Experience Certificates from competent authority
+  □ Solvency Certificate from Nationalised/Scheduled Bank
+  □ Declaration of No Black-listing / Debarment
+  □ Integrity Pact (duly signed by authorised signatory)
+  □ Make in India declaration (if claiming preference)
+  □ Power of Attorney for authorised signatory
+
+  Minimum Qualifying Criteria: All mandatory documents must be
+  submitted. Non-compliance renders the bid non-responsive.
+
+STAGE 2 — FINANCIAL BID (Envelope-II / Price Bid)
+
+  Award Basis: LOWEST QUOTED (L1) from technically qualified
+  and responsive bidders, subject to:
+  
+  (a) Reasonableness of rates: Rates shall be analysed against
+      DSR (Delhi Schedule of Rates) / State PWD Schedule / Market
+      rates. L1 rates exceeding 10% below estimate shall require
+      detailed rate analysis before acceptance.
+  
+  (b) Abnormally Low Bids (ALB): As per Rule 175 of GFR 2017,
+      bids found to be abnormally low shall be scrutinised for
+      adequacy of rates. If unsatisfactory, the bid may be rejected.
+  
+  (c) Negotiations: As per CVC guidelines, negotiations with L1
+      shall be conducted only in exceptional and documented cases.
+      Counter-offers to L2/L3 are strictly prohibited.
+  
+  (d) No-Objection: Award is subject to receiving no-objection
+      from the competent financial authority as per DFP (Delegation
+      of Financial Powers) of ${agency}.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 4 — CONTRACT CONDITIONS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+4.1  PERFORMANCE SECURITY
+     5% (Five Percent) of Contract Value
+     Mode: Bank Guarantee from a Scheduled Bank in India
+     Valid for: Contract period + 60 days after DLP expiry
+
+4.2  DEFECT LIABILITY PERIOD (DLP)
+     12 (Twelve) months from the date of Virtual Completion
+     Certificate (extendable at Employer's discretion)
+
+4.3  PAYMENT TERMS
+     — Mobilisation advance: Up to 10% against BG (if applicable)
+     — Running Account (RA) Bills: Monthly, certified by Engineer-in-Charge
+     — Final Bill: Within 90 days of completion
+     — Retention: 5% of each RA bill; released after DLP
+     — All payments subject to deduction of TDS as per Income Tax Act
+
+4.4  PRICE VARIATION CLAUSE (PVC)
+     Applicable for contracts > 12 months (as per MoF OM F.1/17/2011-PPD).
+     Indices: CPWD/RBI indices as applicable.
+
+4.5  LIQUIDATED DAMAGES (LD)
+     0.5% of Contract Value per week of delay; maximum 10% of
+     Contract Value. LD shall be recovered without prejudice to
+     any other remedies available to the Employer.
+
+4.6  DISPUTE RESOLUTION
+     (a) Engineer's Decision → (b) DAB (Dispute Adjudication Board)
+         → (c) Arbitration as per the Arbitration and Conciliation
+         Act, 1996 (as amended by Act 33 of 2019). Venue: ${location || "New Delhi"}.
+
+4.7  APPLICABLE LAW
+     Laws of India. Jurisdiction: Courts of ${location || "New Delhi"}.
+
+4.8  FORCE MAJEURE
+     As per standard CPWD conditions and applicable Indian law.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 5 — SPECIAL CONDITIONS & COMPLIANCE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+5.1  MAKE IN INDIA (Class I / Class II Local Supplier)
+     Per Public Procurement (Preference to Make in India) Order 2017
+     and Ministry of ${sector} nodal ministry orders. Local content
+     requirements and self-certification format to be submitted.
+
+5.2  SUBCONTRACTING
+     Permitted up to 25% of contract value with prior written
+     approval of Engineer-in-Charge. Core activities shall not
+     be subcontracted.
+
+5.3  ENVIRONMENT & SAFETY
+     Contractor shall comply with Environment Protection Act 1986,
+     Building & Construction Workers Act 1996, BOCW Cess Act 1996.
+     Mandatory: Safety officer, first-aid facility, PPE for workers.
+
+5.4  LABOUR COMPLIANCE
+     Compliance with Contract Labour (R&A) Act 1970, Minimum Wages
+     Act 1948, ESI Act 1948, EPF & MP Act 1952, Payment of Wages
+     Act 1936 is mandatory.
+
+5.5  QUALITY ASSURANCE
+     All materials shall conform to relevant Bureau of Indian
+     Standards (BIS) specifications. Third-party quality audit
+     may be mandated at employer's discretion.
+
+5.6  BANNED ENTITIES (CHINA CLAUSE)
+     As per MoF OM dated 23.07.2020, any country sharing land
+     border with India is restricted. Bidders from such countries
+     require prior political clearance. All equipment and
+     materials must be from non-restricted countries.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 6 — KEY DATES (INDICATIVE)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  NIT Publication on CPPP            : ${today}
+  Pre-Bid Conference                  : As notified on CPPP
+  Last Date for Seeking Clarification : As notified on CPPP
+  Last Date for Bid Submission        : ${closingStr}
+  Technical Bid Opening               : ${closingStr} (or next working day)
+  Financial Bid Opening               : After technical evaluation
+  Award of Work (Target)              : Within 45 days of bid opening
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+FOR OFFICE USE — APPROVALS REQUIRED BEFORE PUBLICATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  □ Procurement Team    — Verify procurement procedure & GFR compliance
+  □ Legal Team          — Verify clauses, DFP, and statutory compliance
+  □ Technical Team      — Verify BoQ quantities, specifications & DLP
+  □ Finance Team        — Verify budget availability, EMD, & PVC terms
+
+────────────────────────────────────────────────────────────
+⚠  This document has been auto-drafted by the GovCap AI
+   system. It is a WORKING DRAFT and must be reviewed and
+   approved by all four teams above before publication on
+   CPPP (www.eprocure.gov.in).
+   Reference: GFR 2017, CVC Guidelines, CPWD Manual.
+────────────────────────────────────────────────────────────`;
+}
+
+// ── Routes ────────────────────────────────────────────────────────────────
+
 router.get("/projects/:projectId/tenders", async (req, res): Promise<void> => {
   const rawPid = Array.isArray(req.params.projectId) ? req.params.projectId[0] : req.params.projectId;
   const projectId = parseInt(rawPid, 10);
@@ -36,123 +405,43 @@ router.post("/projects/:projectId/tenders", async (req, res): Promise<void> => {
   const parsed = CreateTenderBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
 
-  const docs = await db.select().from(projectDocumentsTable).where(eq(projectDocumentsTable.projectId, projectId));
-  const docSection = docs.length > 0
-    ? `\n\nREFERENCE DOCUMENTS (${docs.length} file${docs.length > 1 ? "s" : ""} on record)\n${docs.map(d => `  • ${d.filename}${d.description ? ` — ${d.description}` : ""}`).join("\n")}\nAll specifications and technical requirements above are derived from these source documents. Bidders must obtain copies from the project authority.\n`
-    : "";
-
-  const method = parsed.data.procurementMethod?.replace(/_/g, " ") ?? "open competitive";
-  const value = parsed.data.estimatedValue ? `USD ${Number(parsed.data.estimatedValue).toLocaleString()}` : "as per BoQ";
-
-  const aiDraft = `════════════════════════════════════════════════════════════
-AI-DRAFTED TENDER PACK — FOR INTERNAL REVIEW ONLY
-Generated: ${new Date().toUTCString()}
-Procurement Method: ${method.toUpperCase()}
-Estimated Contract Value: ${value}
-════════════════════════════════════════════════════════════
-${docSection}
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-SECTION 1 — INVITATION TO BID (ITB)
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-This Invitation to Bid is issued under ${method} procurement procedures in strict accordance with applicable national procurement regulations and the financing agency's guidelines.
-
-1.1 ELIGIBILITY: Bidders must be legally incorporated, not debarred, and possess proven experience in executing contracts of comparable scope. Joint ventures are permitted provided the lead partner holds at least 51% equity and all partners sign a JV agreement.
-
-1.2 BID SECURITY: Each bidder shall furnish, as part of their bid, a Bid Security of not less than 2% of the bid price, valid for 28 days beyond bid validity.
-
-1.3 BID VALIDITY: Bids must remain valid for 120 days from the submission deadline. Extension may be requested; refusal to extend will not forfeit the bid security.
-
-1.4 OPENING: Bids will be opened publicly in the presence of bidder representatives who choose to attend, at the date and location stated in the Bidding Data Sheet.
-
-1.5 CONFIDENTIALITY: After opening, information relating to the examination, clarification, and evaluation of bids shall not be disclosed to bidders until contract award.
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-SECTION 2 — BILL OF QUANTITIES (BoQ)
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-Note: Quantities below are indicative. Bidders are required to verify all quantities independently.
-
-Item  Description                           Unit   Qty    Unit Rate   Amount
-───────────────────────────────────────────────────────────────────────────────
-1.0   Mobilisation & Site Preparation
-  1.1 Site clearing & hoarding              LS      1      —           ___________
-  1.2 Temporary facilities & services       LS      1      —           ___________
-  1.3 Demobilisation & site reinstatement   LS      1      —           ___________
-
-2.0   Civil & Structural Works
-  2.1 Earthworks — cut and fill             m³    TBD      —           ___________
-  2.2 Reinforced concrete foundations       m³    TBD      —           ___________
-  2.3 Structural steelwork                  ton   TBD      —           ___________
-  2.4 Masonry and finishing works           m²    TBD      —           ___________
-
-3.0   Mechanical & Electrical
-  3.1 Mechanical systems supply & install   LS      1      —           ___________
-  3.2 Electrical systems supply & install   LS      1      —           ___________
-  3.3 Instrumentation & controls            LS      1      —           ___________
-
-4.0   Provisional Sums
-  4.1 Contingency allowance (5%)            LS      1      —           ___________
-  4.2 Day-works schedule                    LS      1      —           ___________
-
-                                                     TOTAL BID PRICE   ___________
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-SECTION 3 — EVALUATION CRITERIA
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-Evaluation will be conducted using a two-envelope, merit-point system:
-
-STAGE 1 — TECHNICAL EVALUATION (60 points)
-  a) Relevant experience — similar contracts last 10 years         20 pts
-  b) Technical approach & methodology (incl. innovation)          15 pts
-  c) Key personnel qualifications & availability                   15 pts
-  d) Equipment & resource mobilisation plan                        10 pts
-
-STAGE 2 — FINANCIAL EVALUATION (40 points)
-  a) Competitiveness of total bid price vs. estimate               25 pts
-  b) Unit rate reasonableness (BoQ line-item audit)                10 pts
-  c) Payment schedule and cash-flow alignment                       5 pts
-
-MINIMUM QUALIFYING SCORE: 70 / 100 combined. Bids scoring below 42 on the technical stage will not proceed to financial evaluation.
-
-CONTRACT AWARD: Subject to no-objection from financing authority, the contract will be awarded to the responsive bidder with the highest combined score.
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-REQUIRED ATTACHMENTS
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  □  Certificate of Incorporation / Registration
-  □  Audited financial statements (last 3 years)
-  □  Tax clearance certificate
-  □  List of similar completed contracts with employer references
-  □  CVs of proposed key personnel
-  □  Equipment ownership / lease certificates
-  □  Signed bid form and price schedules
-  □  Bid security (bank guarantee or certified cheque)
-  □  Power of Attorney (if signing authority is delegated)
-
-────────────────────────────────────────────────────────────
-⚠  This is an AI-generated draft. All clauses, quantities, and
-   criteria must be reviewed and approved by Procurement, Legal,
-   Technical, and Finance teams before external publication.
-────────────────────────────────────────────────────────────`;
+  const [project] = await db.select().from(projectsTable).where(eq(projectsTable.id, projectId));
+  const docs = await db.select({ filename: projectDocumentsTable.filename, description: projectDocumentsTable.description })
+    .from(projectDocumentsTable).where(eq(projectDocumentsTable.projectId, projectId));
 
   const [tender] = await db.insert(tendersTable).values({
     projectId,
     title: parsed.data.title,
     procurementMethod: parsed.data.procurementMethod,
     estimatedValue: parsed.data.estimatedValue != null ? String(parsed.data.estimatedValue) : null,
-    currency: parsed.data.currency ?? "USD",
+    currency: parsed.data.currency ?? "INR",
     closingDate: parsed.data.closingDate ? new Date(parsed.data.closingDate) : null,
     itbText: parsed.data.itbText ?? null,
     boqText: parsed.data.boqText ?? null,
     evalCriteria: parsed.data.evalCriteria ?? null,
-    aiDraftPack: aiDraft,
+    aiDraftPack: "",
   }).returning();
 
+  const aiDraft = buildIndianGovtTenderPack({
+    title: parsed.data.title,
+    procurementMethod: parsed.data.procurementMethod,
+    estimatedValue: parsed.data.estimatedValue ?? null,
+    currency: parsed.data.currency ?? "INR",
+    closingDate: parsed.data.closingDate ? String(parsed.data.closingDate) : null,
+    tenderId: tender.id,
+    projectTitle: project?.title ?? "Capital Project",
+    agency: project?.implementingAgency ?? "Government Department",
+    sector: project?.sector ?? "Infrastructure",
+    location: project?.location ?? "India",
+    docs,
+  });
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [updated] = await db.update(tendersTable).set({ aiDraftPack: aiDraft } as any).where(eq(tendersTable.id, tender.id)).returning();
+
   const docNote = docs.length > 0 ? `; enriched from ${docs.length} project document(s)` : "";
-  await db.insert(auditLogsTable).values({ entity: "tender", entityId: tender.id, action: "created", actor: "System", detail: `Tender "${tender.title}" created with AI draft pack${docNote}`, aiAttributed: true, projectId });
-  res.status(201).json(GetTenderResponse.parse(coerceTender(tender)));
+  await db.insert(auditLogsTable).values({ entity: "tender", entityId: tender.id, action: "created", actor: "System", detail: `NIT "${tender.title}" created with AI draft (Indian Govt. format${docNote})`, aiAttributed: true, projectId });
+  res.status(201).json(GetTenderResponse.parse(coerceTender(updated)));
 });
 
 router.get("/projects/:projectId/tenders/:id", async (req, res): Promise<void> => {
@@ -205,7 +494,7 @@ router.post("/projects/:projectId/tenders/:id/submit-for-review", async (req, re
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [updated] = await db.update(tendersTable).set({ status: "under_review" } as any).where(eq(tendersTable.id, id)).returning();
-  await db.insert(auditLogsTable).values({ entity: "tender", entityId: id, action: "submitted_for_review", actor: "User", detail: `Tender "${tender.title}" submitted for multi-team review (Procurement, Legal, Technical, Finance)`, aiAttributed: false, projectId });
+  await db.insert(auditLogsTable).values({ entity: "tender", entityId: id, action: "submitted_for_review", actor: "User", detail: `NIT "${tender.title}" submitted for multi-team review (Procurement, Legal, Technical, Finance) per GFR 2017`, aiAttributed: false, projectId });
   res.json(GetTenderResponse.parse(coerceTender(updated)));
 });
 
@@ -247,7 +536,7 @@ router.post("/projects/:projectId/tenders/:id/reviews", async (req, res): Promis
   }
 
   const action = parsed.data.status === "approved" ? "review_approved" : "review_rejected";
-  const detail = `${parsed.data.teamRole} team ${parsed.data.status} the tender${parsed.data.reviewedBy ? ` (reviewer: ${parsed.data.reviewedBy})` : ""}${newTenderStatus === "approved" ? " — all teams approved, tender ready for portal publication" : newTenderStatus === "draft" ? " — tender returned to draft for revision" : ""}`;
+  const detail = `${parsed.data.teamRole} team ${parsed.data.status} the NIT${parsed.data.reviewedBy ? ` (reviewer: ${parsed.data.reviewedBy})` : ""}${newTenderStatus === "approved" ? " — all teams cleared; ready for CPPP publication" : newTenderStatus === "draft" ? " — NIT returned to draft for revision" : ""}`;
   await db.insert(auditLogsTable).values({ entity: "tender", entityId: id, action, actor: parsed.data.reviewedBy ?? "User", detail, aiAttributed: false, projectId });
 
   res.json(SubmitTenderReviewResponse.parse(review));
@@ -263,17 +552,17 @@ router.post("/projects/:projectId/tenders/:id/publish-to-portal", async (req, re
   const [tender] = await db.select().from(tendersTable).where(and(eq(tendersTable.id, id), eq(tendersTable.projectId, projectId)));
   if (!tender) { res.status(404).json({ error: "Tender not found" }); return; }
   if (tender.status !== "approved") {
-    res.status(400).json({ error: "Tender must be fully approved by all review teams before publishing to portal" });
+    res.status(400).json({ error: "NIT must be fully approved by all review teams before publishing to CPPP portal" });
     return;
   }
 
   const year = new Date().getFullYear();
-  const portalRef = `GCP-${year}-T${String(id).padStart(4, "0")}`;
+  const portalRef = `CPPP/NIT/${year}/${String(id).padStart(6, "0")}`;
   const now = new Date();
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [updated] = await db.update(tendersTable).set({ status: "published", publishedAt: now, portalRef, portalPublishedAt: now } as any).where(eq(tendersTable.id, id)).returning();
-  await db.insert(auditLogsTable).values({ entity: "tender", entityId: id, action: "published_to_portal", actor: "User", detail: `Tender "${tender.title}" published to external tender portal — Ref: ${portalRef}`, aiAttributed: false, projectId });
+  await db.insert(auditLogsTable).values({ entity: "tender", entityId: id, action: "published_to_portal", actor: "User", detail: `NIT "${tender.title}" published to CPPP (www.eprocure.gov.in) — Ref: ${portalRef}`, aiAttributed: false, projectId });
   res.json(GetTenderResponse.parse(coerceTender(updated)));
 });
 
@@ -286,7 +575,7 @@ router.post("/tenders/:tenderId/award", async (req, res): Promise<void> => {
   const [tender] = await db.update(tendersTable).set({ awardedBidId: parsed.data.bidId, status: "awarded" }).where(eq(tendersTable.id, tenderId)).returning();
   if (!tender) { res.status(404).json({ error: "Tender not found" }); return; }
   await db.update(bidsTable).set({ status: "awarded" }).where(and(eq(bidsTable.tenderId, tenderId), eq(bidsTable.id, parsed.data.bidId)));
-  await db.insert(auditLogsTable).values({ entity: "tender", entityId: tenderId, action: "awarded", actor: "User", detail: `Bid #${parsed.data.bidId} awarded`, aiAttributed: false, projectId: tender.projectId });
+  await db.insert(auditLogsTable).values({ entity: "tender", entityId: tenderId, action: "awarded", actor: "User", detail: `Bid #${parsed.data.bidId} awarded (Letter of Acceptance issued)`, aiAttributed: false, projectId: tender.projectId });
   res.json(AwardTenderResponse.parse(coerceTender(tender)));
 });
 
