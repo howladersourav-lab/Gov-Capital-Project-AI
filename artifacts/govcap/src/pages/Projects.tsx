@@ -17,6 +17,7 @@ import { StatusBadge, RiskBadge, FundingBadge } from "@/components/StatusBadge";
 import { useToast } from "@/hooks/use-toast";
 import { formatDistanceToNow } from "date-fns";
 import { useAuth } from "@/contexts/AuthContext";
+import { useCurrencies } from "@/hooks/use-currencies";
 import { useSettings } from "@/contexts/SettingsContext";
 
 const createSchema = z.object({
@@ -47,6 +48,7 @@ function CreateProjectDialog() {
   const { toast } = useToast();
   const qc = useQueryClient();
   const create = useCreateProject();
+  const { currencies } = useCurrencies();
 
   const form = useForm<CreateForm>({
     resolver: zodResolver(createSchema),
@@ -254,13 +256,9 @@ function CreateProjectDialog() {
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="INR">INR</SelectItem>
-                        <SelectItem value="USD">USD</SelectItem>
-                        <SelectItem value="EUR">EUR</SelectItem>
-                        <SelectItem value="GBP">GBP</SelectItem>
-                        <SelectItem value="NGN">NGN</SelectItem>
-                        <SelectItem value="KES">KES</SelectItem>
-                        <SelectItem value="GHS">GHS</SelectItem>
+                        {currencies.map(c => (
+                          <SelectItem key={c.code} value={c.code}>{c.code}{c.label && c.label !== c.code ? ` — ${c.label}` : ""}</SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                     <FormMessage />

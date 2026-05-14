@@ -2,6 +2,7 @@ import { useState, useRef } from "react";
 import { useSettings, type ColorTheme, type RoleMenuConfig, type RoleCrudConfig, type CrudOp, THEME_CLASSES } from "@/contexts/SettingsContext";
 import { useAuth, ROLE_LABELS, type UserRole } from "@/contexts/AuthContext";
 import { useCurrency, CURRENCIES, type CurrencyCode } from "@/contexts/CurrencyContext";
+import { useCurrencies } from "@/hooks/use-currencies";
 import { Check, Palette, Shield, Banknote, Building2, Lock, Upload, X, ImageIcon } from "lucide-react";
 
 const ALL_ROLES: UserRole[] = ["admin", "project_manager", "procurement_officer", "finance_officer", "auditor"];
@@ -78,6 +79,7 @@ export default function Settings() {
   const { settings, updateBranding, updateLogoImage, updateRoleMenu, updateRoleCrud } = useSettings();
   const { setCurrency, currency } = useCurrency();
   const { isRole } = useAuth();
+  const { currencies: mdCurrencies } = useCurrencies();
   const [tab, setTab] = useState<"branding" | "theme" | "roles" | "crud" | "currency">("branding");
   const [appName, setAppName] = useState(settings.branding.appName);
   const [tagline, setTagline] = useState(settings.branding.tagline);
@@ -394,21 +396,26 @@ export default function Settings() {
         <Section title="Currency Settings" icon={Banknote}>
           <p className="text-sm text-muted-foreground">Select the default display currency. INR (Indian Rupee) is the platform default. Users can switch using the header selector.</p>
           <div className="grid grid-cols-2 gap-3">
-            {CURRENCIES.map(c => (
-              <button key={c.code} onClick={() => setCurrency(c.code as CurrencyCode)}
-                className={`flex items-center gap-3 p-4 rounded-xl border-2 text-left transition-all ${currency.code === c.code ? "border-primary bg-primary/5" : "border-border hover:border-muted-foreground"}`}>
-                <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center text-lg font-bold text-foreground flex-shrink-0">
-                  {c.symbol}
-                </div>
-                <div>
-                  <p className="text-sm font-semibold text-foreground">{c.code} — {c.label}</p>
-                  <p className="text-xs text-muted-foreground">1 USD = {(c.rateToINR / 84.5).toFixed(4)} {c.code}</p>
-                </div>
-                {currency.code === c.code && (
-                  <Check className="w-4 h-4 text-primary ml-auto" />
-                )}
-              </button>
-            ))}
+            {mdCurrencies.map(mc => {
+              const known = CURRENCIES.find(k => k.code === mc.code);
+              const symbol = known?.symbol ?? mc.code.slice(0, 3);
+              const label = mc.label && mc.label !== mc.code ? mc.label : (known?.label ?? mc.code);
+              return (
+                <button key={mc.code} onClick={() => setCurrency(mc.code as CurrencyCode)}
+                  className={`flex items-center gap-3 p-4 rounded-xl border-2 text-left transition-all ${currency.code === mc.code ? "border-primary bg-primary/5" : "border-border hover:border-muted-foreground"}`}>
+                  <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center text-lg font-bold text-foreground flex-shrink-0">
+                    {symbol}
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">{mc.code} — {label}</p>
+                    {known && <p className="text-xs text-muted-foreground">1 USD = {(known.rateToINR / 84.5).toFixed(4)} {mc.code}</p>}
+                  </div>
+                  {currency.code === mc.code && (
+                    <Check className="w-4 h-4 text-primary ml-auto" />
+                  )}
+                </button>
+              );
+            })}
           </div>
           <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg">
             <p className="text-xs font-semibold text-amber-800 mb-1">Note on Exchange Rates</p>

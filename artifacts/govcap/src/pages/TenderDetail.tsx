@@ -20,6 +20,7 @@ import { z } from "zod";
 import { useToast } from "@/hooks/use-toast";
 import { formatDistanceToNow } from "date-fns";
 import { cn } from "@/lib/utils";
+import { useCurrencies } from "@/hooks/use-currencies";
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -204,6 +205,7 @@ export default function TenderDetail() {
   const tId = parseInt(tenderId, 10);
   const qc = useQueryClient();
   const { toast } = useToast();
+  const { currencies } = useCurrencies();
   const [openBidDialog, setOpenBidDialog] = useState(false);
   const [evalState, setEvalState] = useState<Record<number, { technicalScore?: number; commercialScore?: number; notes?: string; rank?: number }>>({});
   const [selectedBidForAward, setSelectedBidForAward] = useState<number | null>(null);
@@ -345,9 +347,9 @@ export default function TenderDetail() {
                       <Select onValueChange={field.onChange} value={field.value}>
                         <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
                         <SelectContent>
-                          <SelectItem value="INR">INR (₹)</SelectItem>
-                          <SelectItem value="USD">USD</SelectItem>
-                          <SelectItem value="EUR">EUR</SelectItem>
+                          {currencies.map(c => (
+                            <SelectItem key={c.code} value={c.code}>{c.code}{c.label && c.label !== c.code ? ` — ${c.label}` : ""}</SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
                     </FormItem>
