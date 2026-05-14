@@ -10,7 +10,7 @@ import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft, Plus, FileText, ChevronRight, Send, CheckCircle2, XCircle, Clock,
   Globe, ExternalLink, RefreshCw, Pencil, Save, X, Upload, Trash2, Paperclip,
-  Sparkles, ChevronDown, ChevronUp, RotateCcw,
+  Sparkles, ChevronDown, ChevronUp, RotateCcw, Scale,
 } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -568,7 +568,7 @@ export default function Tenders() {
       { projectId, id: tenderId },
       {
         onSuccess: () => {
-          toast({ title: "Submitted for review", description: "NIT sent to Procurement, Legal, Technical, and Finance teams." });
+          toast({ title: "Submitted for review", description: "NIT sent to Operations, Finance, and Technical teams." });
           qc.invalidateQueries({ queryKey: getListTendersQueryKey(projectId) });
         },
         onError: (e: unknown) => {
@@ -753,8 +753,9 @@ export default function Tenders() {
                       </span>
                     )}
                     <Link href={`/tenders/${tender.id}`}>
-                      <Button size="sm" variant="ghost" data-testid={`button-view-tender-${tender.id}`} className="gap-1">
-                        Bids<ChevronRight className="w-3.5 h-3.5" />
+                      <Button size="sm" variant={tender.status === "published" || tender.status === "awarded" ? "default" : "outline"} data-testid={`button-view-tender-${tender.id}`} className="gap-1.5">
+                        <Scale className="w-3.5 h-3.5" />
+                        Bid Evaluation & Award
                       </Button>
                     </Link>
                   </div>
@@ -765,7 +766,7 @@ export default function Tenders() {
                   <div className="pt-1 border-t border-border">
                     <p className="text-xs text-muted-foreground flex items-center gap-1.5">
                       <RefreshCw className="w-3 h-3 animate-spin" />
-                      Awaiting review: Procurement · Legal · Technical · Finance
+                      Awaiting review: Operations · Finance · Technical
                     </p>
                   </div>
                 )}

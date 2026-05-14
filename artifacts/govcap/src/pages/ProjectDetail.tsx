@@ -2,7 +2,7 @@ import { useState, useRef, useCallback } from "react";
 import { useParams, Link } from "wouter";
 import { useGetProject, useUpdateProject, useAdvanceProjectStage, getGetProjectQueryKey, useListProjectDocuments, getListProjectDocumentsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronRight, ClipboardCheck, FileText, BarChart3, ScrollText, XCircle, Sparkles, MapPin, Building2, DollarSign, Upload, X, Loader2, Trash2, FolderOpen } from "lucide-react";
+import { ArrowLeft, ChevronRight, ClipboardCheck, FileText, BarChart3, ScrollText, XCircle, Sparkles, MapPin, Building2, DollarSign, Upload, X, Loader2, Trash2, FolderOpen, Scale } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -342,12 +342,13 @@ export default function ProjectDetail() {
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           {[
             { href: `/projects/${project.id}/approvals`, label: "Approvals", icon: ClipboardCheck, desc: "Dept. appraisal flows" },
-            { href: `/projects/${project.id}/tenders`, label: "Tenders", icon: FileText, desc: "Procurement & award" },
+            { href: `/projects/${project.id}/tenders`, label: "Tenders & NIT", icon: FileText, desc: "Draft, review & publish NIT" },
+            { href: `/projects/${project.id}/tenders`, label: "Bid Evaluation & Award", icon: Scale, desc: "Register bids, rank & award vendor" },
             { href: `/projects/${project.id}/reviews`, label: "Reviews", icon: BarChart3, desc: "Periodic oversight" },
             { href: `/projects/${project.id}/reports`, label: "Reports", icon: ScrollText, desc: "Financing-agency outputs" },
             { href: `/projects/${project.id}/closure`, label: "Closure", icon: XCircle, desc: "PCR or halt notice" },
           ].map(({ href, label, icon: Icon, desc }) => (
-            <Link key={href} href={href}>
+            <Link key={label} href={href}>
               <Card data-testid={`link-module-${label.toLowerCase()}`} className="hover:shadow-md transition-shadow cursor-pointer group">
                 <CardContent className="py-4 px-4">
                   <div className="flex items-start gap-3">
