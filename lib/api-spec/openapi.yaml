@@ -1351,6 +1351,9 @@ components:
         portalPublishedAt:
           type: ["string", "null"]
           format: date-time
+        awardApprovals:
+          type: ["object", "null"]
+          description: "JSONB map of award sign-offs: { operations: {...}, finance: {...}, technical: {...} }"
         createdAt:
           type: string
           format: date-time
@@ -1379,6 +1382,9 @@ components:
           type: string
         evalCriteria:
           type: string
+        templateId:
+          type: integer
+          description: "Optional master-data tender_template ID to use as NIT base"
 
     TenderUpdate:
       type: object
@@ -1402,6 +1408,9 @@ components:
           type: string
         aiDraftPack:
           type: string
+        awardApprovals:
+          type: object
+          description: "Award sign-offs JSONB"
 
     TenderAward:
       type: object
@@ -1422,7 +1431,7 @@ components:
           type: integer
         teamRole:
           type: string
-          description: "One of: procurement, legal, technical, finance"
+          description: "One of: operations, finance, technical"
         status:
           type: string
           description: "One of: pending, approved, rejected"
@@ -1443,7 +1452,7 @@ components:
       properties:
         teamRole:
           type: string
-          description: "One of: procurement, legal, technical, finance"
+          description: "One of: operations, finance, technical"
         status:
           type: string
           description: "One of: approved, rejected"
@@ -1522,6 +1531,9 @@ components:
           type: ["string", "null"]
         aiEvalSummary:
           type: ["string", "null"]
+        rank:
+          type: ["integer", "null"]
+          description: "AI-suggested or manually overridden vendor rank (1 = best)"
         submittedAt:
           type: string
           format: date-time
@@ -1564,6 +1576,9 @@ components:
           type: string
         aiEvalSummary:
           type: string
+        rank:
+          type: integer
+          description: "Manual rank override (1 = best). Clears AI-suggested rank."
 
     # ── Review ────────────────────────────────────────────────────────────────
     Review:

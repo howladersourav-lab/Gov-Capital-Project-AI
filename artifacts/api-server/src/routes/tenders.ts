@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { eq, and } from "drizzle-orm";
-import { db, tendersTable, bidsTable, auditLogsTable, tenderReviewsTable, projectDocumentsTable, projectsTable, tenderAddendumsTable } from "@workspace/db";
+import { db, tendersTable, bidsTable, auditLogsTable, tenderReviewsTable, projectDocumentsTable, projectsTable, tenderAddendumsTable, masterDataTable } from "@workspace/db";
 import {
   CreateTenderBody,
   UpdateTenderBody,
@@ -16,7 +16,7 @@ import {
   DeleteTenderAddendumParams,
 } from "@workspace/api-zod";
 
-const REVIEW_TEAMS = ["procurement", "legal", "technical", "finance"] as const;
+const REVIEW_TEAMS = ["operations", "finance", "technical"] as const;
 
 const router: IRouter = Router();
 
@@ -42,8 +42,9 @@ function buildIndianGovtTenderPack(params: {
   sector: string;
   location: string;
   docs: Array<{ filename: string; description?: string | null }>;
+  templateContent?: string | null;
 }): string {
-  const { title, procurementMethod, estimatedValue, currency, tenderId, projectTitle, agency, sector, location, docs, closingDate } = params;
+  const { title, procurementMethod, estimatedValue, currency, tenderId, projectTitle, agency, sector, location, docs, closingDate, templateContent } = params;
 
   const nitNo = `${agency.substring(0, 3).toUpperCase()}/NIT/${new Date().getFullYear()}-${String(new Date().getFullYear() + 1).slice(2)}/${String(tenderId).padStart(3, "0")}`;
   const method = procurementMethod.replace(/_/g, " ").toUpperCase();
@@ -377,18 +378,25 @@ SECTION 6 — KEY DATES (INDICATIVE)
 FOR OFFICE USE — APPROVALS REQUIRED BEFORE PUBLICATION
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
-  □ Procurement Team    — Verify procurement procedure & GFR compliance
-  □ Legal Team          — Verify clauses, DFP, and statutory compliance
-  □ Technical Team      — Verify BoQ quantities, specifications & DLP
-  □ Finance Team        — Verify budget availability, EMD, & PVC terms
+  □ Operations Team  — Verify implementation scope & project readiness
+  □ Finance Team     — Verify budget availability, EMD, & PVC terms
+  □ Technical Team   — Verify BoQ quantities, specifications & DLP
 
 ────────────────────────────────────────────────────────────
 ⚠  This document has been auto-drafted by the GovCap AI
    system. It is a WORKING DRAFT and must be reviewed and
-   approved by all four teams above before publication on
+   approved by all three teams above before publication on
    CPPP (www.eprocure.gov.in).
    Reference: GFR 2017, CVC Guidelines, CPWD Manual.
-────────────────────────────────────────────────────────────`;
+────────────────────────────────────────────────────────────${templateContent ? `
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SECTION 7 — MASTER TEMPLATE (Organisation Standard Clauses)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+The following standard clauses from the organisation's approved tender
+template are incorporated into this NIT by reference:
+
+${templateContent}` : ""}`;
 }
 
 // ── Routes ────────────────────────────────────────────────────────────────
@@ -411,6 +419,13 @@ router.post("/projects/:projectId/tenders", async (req, res): Promise<void> => {
   const [project] = await db.select().from(projectsTable).where(eq(projectsTable.id, projectId));
   const docs = await db.select({ filename: projectDocumentsTable.filename, description: projectDocumentsTable.description })
     .from(projectDocumentsTable).where(eq(projectDocumentsTable.projectId, projectId));
+
+  let templateContent: string | null = null;
+  if (parsed.data.templateId) {
+    const [tmpl] = await db.select().from(masterDataTable).where(eq(masterDataTable.id, parsed.data.templateId));
+    const meta = tmpl?.metadata as Record<string, unknown> | null;
+    if (meta?.content && typeof meta.content === "string") templateContent = meta.content;
+  }
 
   const [tender] = await db.insert(tendersTable).values({
     projectId,
@@ -437,13 +452,15 @@ router.post("/projects/:projectId/tenders", async (req, res): Promise<void> => {
     sector: project?.sector ?? "Infrastructure",
     location: project?.location ?? "India",
     docs,
+    templateContent,
   });
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [updated] = await db.update(tendersTable).set({ aiDraftPack: aiDraft } as any).where(eq(tendersTable.id, tender.id)).returning();
 
   const docNote = docs.length > 0 ? `; enriched from ${docs.length} project document(s)` : "";
-  await db.insert(auditLogsTable).values({ entity: "tender", entityId: tender.id, action: "created", actor: "System", detail: `NIT "${tender.title}" created with AI draft (Indian Govt. format${docNote})`, aiAttributed: true, projectId });
+  const tmplNote = templateContent ? "; based on master-data template" : "";
+  await db.insert(auditLogsTable).values({ entity: "tender", entityId: tender.id, action: "created", actor: "System", detail: `NIT "${tender.title}" created with AI draft (Indian Govt. format${docNote}${tmplNote})`, aiAttributed: true, projectId });
   res.status(201).json(GetTenderResponse.parse(coerceTender(updated)));
 });
 
@@ -497,7 +514,7 @@ router.post("/projects/:projectId/tenders/:id/submit-for-review", async (req, re
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [updated] = await db.update(tendersTable).set({ status: "under_review" } as any).where(eq(tendersTable.id, id)).returning();
-  await db.insert(auditLogsTable).values({ entity: "tender", entityId: id, action: "submitted_for_review", actor: "User", detail: `NIT "${tender.title}" submitted for multi-team review (Procurement, Legal, Technical, Finance) per GFR 2017`, aiAttributed: false, projectId });
+  await db.insert(auditLogsTable).values({ entity: "tender", entityId: id, action: "submitted_for_review", actor: "User", detail: `NIT "${tender.title}" submitted for multi-team review (Operations, Finance, Technical) per GFR 2017`, aiAttributed: false, projectId });
   res.json(GetTenderResponse.parse(coerceTender(updated)));
 });
 
@@ -569,17 +586,98 @@ router.post("/projects/:projectId/tenders/:id/publish-to-portal", async (req, re
   res.json(GetTenderResponse.parse(coerceTender(updated)));
 });
 
+// ── Award Approval sign-off ───────────────────────────────────────────────
+
+router.post("/projects/:projectId/tenders/:id/award-approval", async (req, res): Promise<void> => {
+  const rawPid = Array.isArray(req.params.projectId) ? req.params.projectId[0] : req.params.projectId;
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const projectId = parseInt(rawPid, 10);
+  const id = parseInt(rawId, 10);
+  if (isNaN(projectId) || isNaN(id)) { res.status(400).json({ error: "Invalid params" }); return; }
+
+  const { department, approvedBy, comments, approved } = req.body as { department: string; approvedBy: string; comments?: string; approved: boolean };
+  const AWARD_DEPTS = ["operations", "finance", "technical"] as const;
+  if (!AWARD_DEPTS.includes(department as typeof AWARD_DEPTS[number])) {
+    res.status(400).json({ error: "Invalid department. Must be: operations, finance, technical" }); return;
+  }
+
+  const [tender] = await db.select().from(tendersTable).where(and(eq(tendersTable.id, id), eq(tendersTable.projectId, projectId)));
+  if (!tender) { res.status(404).json({ error: "Tender not found" }); return; }
+
+  const existing = (tender.awardApprovals as Record<string, unknown> | null) ?? {};
+  const updated: Record<string, unknown> = {
+    ...existing,
+    [department]: { approvedBy, comments: comments ?? null, approved, signedAt: new Date().toISOString() },
+  };
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [updatedTender] = await db.update(tendersTable).set({ awardApprovals: updated } as any).where(eq(tendersTable.id, id)).returning();
+  const action = approved ? "award_approval_signed" : "award_approval_rejected";
+  await db.insert(auditLogsTable).values({ entity: "tender", entityId: id, action, actor: approvedBy ?? "User", detail: `${department} ${approved ? "approved" : "rejected"} vendor award`, aiAttributed: false, projectId });
+  res.json(GetTenderResponse.parse(coerceTender(updatedTender)));
+});
+
 router.post("/tenders/:tenderId/award", async (req, res): Promise<void> => {
   const rawTid = Array.isArray(req.params.tenderId) ? req.params.tenderId[0] : req.params.tenderId;
   const tenderId = parseInt(rawTid, 10);
   if (isNaN(tenderId)) { res.status(400).json({ error: "Invalid tenderId" }); return; }
   const parsed = AwardTenderBody.safeParse(req.body);
   if (!parsed.success) { res.status(400).json({ error: parsed.error.message }); return; }
+
+  const [existing] = await db.select().from(tendersTable).where(eq(tendersTable.id, tenderId));
+  if (!existing) { res.status(404).json({ error: "Tender not found" }); return; }
+
+  const awardApprovals = (existing.awardApprovals as Record<string, { approved: boolean }> | null) ?? {};
+  const AWARD_DEPTS = ["operations", "finance", "technical"] as const;
+  const allSigned = AWARD_DEPTS.every(d => awardApprovals[d]?.approved === true);
+  if (!allSigned) {
+    const missing = AWARD_DEPTS.filter(d => !awardApprovals[d]?.approved);
+    res.status(400).json({ error: `Award requires sign-off from: ${missing.join(", ")}` });
+    return;
+  }
+
   const [tender] = await db.update(tendersTable).set({ awardedBidId: parsed.data.bidId, status: "awarded" }).where(eq(tendersTable.id, tenderId)).returning();
-  if (!tender) { res.status(404).json({ error: "Tender not found" }); return; }
   await db.update(bidsTable).set({ status: "awarded" }).where(and(eq(bidsTable.tenderId, tenderId), eq(bidsTable.id, parsed.data.bidId)));
-  await db.insert(auditLogsTable).values({ entity: "tender", entityId: tenderId, action: "awarded", actor: "User", detail: `Bid #${parsed.data.bidId} awarded (Letter of Acceptance issued)`, aiAttributed: false, projectId: tender.projectId });
+  await db.insert(auditLogsTable).values({ entity: "tender", entityId: tenderId, action: "awarded", actor: "User", detail: `Bid #${parsed.data.bidId} awarded (Letter of Acceptance issued; all 3 departments approved)`, aiAttributed: false, projectId: tender.projectId });
   res.json(AwardTenderResponse.parse(coerceTender(tender)));
+});
+
+// ── Tender by ID (no projectId required — used by TenderDetail) ───────────
+
+router.get("/tenders/:tenderId", async (req, res): Promise<void> => {
+  const rawTid = Array.isArray(req.params.tenderId) ? req.params.tenderId[0] : req.params.tenderId;
+  const tenderId = parseInt(rawTid, 10);
+  if (isNaN(tenderId)) { res.status(400).json({ error: "Invalid tenderId" }); return; }
+  const [tender] = await db.select().from(tendersTable).where(eq(tendersTable.id, tenderId));
+  if (!tender) { res.status(404).json({ error: "Tender not found" }); return; }
+  res.json(GetTenderResponse.parse(coerceTender(tender)));
+});
+
+router.post("/tenders/:tenderId/award-approval", async (req, res): Promise<void> => {
+  const rawTid = Array.isArray(req.params.tenderId) ? req.params.tenderId[0] : req.params.tenderId;
+  const tenderId = parseInt(rawTid, 10);
+  if (isNaN(tenderId)) { res.status(400).json({ error: "Invalid tenderId" }); return; }
+
+  const { department, approvedBy, comments, approved } = req.body as { department: string; approvedBy: string; comments?: string; approved: boolean };
+  const AWARD_DEPTS = ["operations", "finance", "technical"] as const;
+  if (!AWARD_DEPTS.includes(department as typeof AWARD_DEPTS[number])) {
+    res.status(400).json({ error: "department must be: operations, finance, technical" }); return;
+  }
+
+  const [tender] = await db.select().from(tendersTable).where(eq(tendersTable.id, tenderId));
+  if (!tender) { res.status(404).json({ error: "Tender not found" }); return; }
+
+  const existing = (tender.awardApprovals as Record<string, unknown> | null) ?? {};
+  const updatedApprovals: Record<string, unknown> = {
+    ...existing,
+    [department]: { approvedBy, comments: comments ?? null, approved, signedAt: new Date().toISOString() },
+  };
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const [updatedTender] = await db.update(tendersTable).set({ awardApprovals: updatedApprovals } as any).where(eq(tendersTable.id, tenderId)).returning();
+  const action = approved ? "award_approval_signed" : "award_approval_rejected";
+  await db.insert(auditLogsTable).values({ entity: "tender", entityId: tenderId, action, actor: approvedBy ?? "User", detail: `${department} ${approved ? "approved" : "rejected"} vendor award selection`, aiAttributed: false, projectId: tender.projectId });
+  res.json(GetTenderResponse.parse(coerceTender(updatedTender)));
 });
 
 // ── Regenerate NIT ────────────────────────────────────────────────────────

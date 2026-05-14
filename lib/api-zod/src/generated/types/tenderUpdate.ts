@@ -5,6 +5,7 @@
  * AI-Powered Government Capital-Projects Funding, Tendering & Oversight Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { TenderUpdateAwardApprovals } from "./tenderUpdateAwardApprovals";
 
 export interface TenderUpdate {
   title?: string;
@@ -16,4 +17,6 @@ export interface TenderUpdate {
   boqText?: string;
   evalCriteria?: string;
   aiDraftPack?: string;
+  /** Award sign-offs JSONB */
+  awardApprovals?: TenderUpdateAwardApprovals;
 }

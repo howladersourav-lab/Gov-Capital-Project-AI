@@ -5,6 +5,7 @@
  * AI-Powered Government Capital-Projects Funding, Tendering & Oversight Platform API
  * OpenAPI spec version: 0.1.0
  */
+import type { TenderAwardApprovals } from "./tenderAwardApprovals";
 
 export interface Tender {
   id: number;
@@ -36,6 +37,11 @@ export interface Tender {
   portalRef?: string | null;
   /** @nullable */
   portalPublishedAt?: Date | null;
+  /**
+   * JSONB map of award sign-offs: { operations: {...}, finance: {...}, technical: {...} }
+   * @nullable
+   */
+  awardApprovals?: TenderAwardApprovals;
   createdAt: Date;
   updatedAt: Date;
 }

@@ -9,7 +9,7 @@
 export interface TenderReview {
   id: number;
   tenderId: number;
-  /** One of: procurement, legal, technical, finance */
+  /** One of: operations, finance, technical */
   teamRole: string;
   /** One of: pending, approved, rejected */
   status: string;

@@ -15,4 +15,6 @@ export interface TenderInput {
   itbText?: string;
   boqText?: string;
   evalCriteria?: string;
+  /** Optional master-data tender_template ID to use as NIT base */
+  templateId?: number;
 }

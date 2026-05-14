@@ -6,12 +6,13 @@ import {
   useListTenderAddendums, useUploadTenderAddendum, useDeleteTenderAddendum,
   getListTendersQueryKey, getGetProjectQueryKey, getListTenderReviewsQueryKey, getListTenderAddendumsQueryKey,
 } from "@workspace/api-client-react";
-import { useQueryClient, useMutation } from "@tanstack/react-query";
+import { useQueryClient, useMutation, useQuery } from "@tanstack/react-query";
 import {
   ArrowLeft, Plus, FileText, ChevronRight, Send, CheckCircle2, XCircle, Clock,
   Globe, ExternalLink, RefreshCw, Pencil, Save, X, Upload, Trash2, Paperclip,
   Sparkles, ChevronDown, ChevronUp, RotateCcw,
 } from "lucide-react";
+
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -29,12 +30,15 @@ import { useToast } from "@/hooks/use-toast";
 import { formatDistanceToNow } from "date-fns";
 import { cn } from "@/lib/utils";
 
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+
 const tenderSchema = z.object({
   title: z.string().min(3),
   procurementMethod: z.string().min(1),
   estimatedValue: z.coerce.number().positive().optional(),
   currency: z.string().default("INR"),
   closingDate: z.string().optional(),
+  templateId: z.coerce.number().optional(),
 });
 type TenderForm = z.infer<typeof tenderSchema>;
 
@@ -47,10 +51,9 @@ const reviewSchema = z.object({
 type ReviewForm = z.infer<typeof reviewSchema>;
 
 const TEAMS = [
-  { role: "procurement", label: "Procurement", icon: "📋" },
-  { role: "legal", label: "Legal", icon: "⚖️" },
-  { role: "technical", label: "Technical", icon: "🔧" },
+  { role: "operations", label: "Operations", icon: "🏗️" },
   { role: "finance", label: "Finance", icon: "💰" },
+  { role: "technical", label: "Technical", icon: "🔧" },
 ] as const;
 
 // Custom hook for regenerating NIT (not in codegen since it's server-side generation)
@@ -527,6 +530,14 @@ export default function Tenders() {
 
   const { data: project } = useGetProject(projectId, { query: { enabled: !!projectId, queryKey: getGetProjectQueryKey(projectId) } });
   const { data: tenders, isLoading } = useListTenders(projectId);
+  const { data: tenderTemplates = [] } = useQuery<{ id: number; label: string; code: string }[]>({
+    queryKey: ["master-data", "tender_template"],
+    queryFn: async () => {
+      const res = await fetch(`${BASE}/api/master-data?category=tender_template`);
+      if (!res.ok) return [];
+      return res.json();
+    },
+  });
   const createTender = useCreateTender();
   const submitForReview = useSubmitTenderForReview();
 
@@ -644,6 +655,27 @@ export default function Tenders() {
                     <FormMessage />
                   </FormItem>
                 )} />
+                {tenderTemplates.length > 0 && (
+                  <FormField control={form.control} name="templateId" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Tender Template (optional)</FormLabel>
+                      <Select onValueChange={v => field.onChange(v === "__none__" ? undefined : Number(v))} value={field.value ? String(field.value) : "__none__"}>
+                        <FormControl>
+                          <SelectTrigger data-testid="select-template">
+                            <SelectValue placeholder="Select organisation template…" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="__none__">None — AI-generate all sections</SelectItem>
+                          {tenderTemplates.map(t => (
+                            <SelectItem key={t.id} value={String(t.id)}>{t.label} ({t.code})</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                )}
                 <div className="flex gap-3 pt-1">
                   <Button type="submit" disabled={createTender.isPending} data-testid="button-submit-tender" className="flex-1">
                     {createTender.isPending ? "Generating NIT..." : "Create & Draft NIT"}

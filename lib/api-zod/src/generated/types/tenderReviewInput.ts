@@ -7,7 +7,7 @@
  */
 
 export interface TenderReviewInput {
-  /** One of: procurement, legal, technical, finance */
+  /** One of: operations, finance, technical */
   teamRole: string;
   /** One of: approved, rejected */
   status: string;

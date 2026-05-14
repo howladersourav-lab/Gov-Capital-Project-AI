@@ -121,14 +121,33 @@ function CreateProjectDialog() {
         setPendingFiles(prev => prev.map((f, j) => j === i ? { ...f, status: "error" } : f));
       }
     }
+    // Auto-create approval intake records for all 3 departments
+    await autoCreateApprovals(createdProjectId);
     setUploading(false);
     const count = pending.length;
-    toast({ title: "Project created", description: count > 0 ? `Project onboarded with ${count} document${count > 1 ? "s" : ""} attached.` : "Project onboarded successfully." });
+    toast({
+      title: "Project onboarded",
+      description: count > 0
+        ? `${count} document${count > 1 ? "s" : ""} attached. Appraisal intake created for Operations, Finance & Technical.`
+        : "Project onboarded. Appraisal intake created for Operations, Finance & Technical.",
+    });
     handleClose(false);
   }
 
+  async function autoCreateApprovals(projectId: number) {
+    const departments = ["operations", "finance", "technical"];
+    await Promise.allSettled(departments.map(department =>
+      fetch(`${BASE}/api/projects/${projectId}/approvals`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ department }),
+      })
+    ));
+  }
+
   function skipAndFinish() {
-    toast({ title: "Project created", description: "Project onboarded successfully. You can upload documents from the project detail page." });
+    if (createdProjectId) autoCreateApprovals(createdProjectId).catch(() => {});
+    toast({ title: "Project created", description: "Project onboarded. Appraisal intake created for Operations, Finance & Technical." });
     handleClose(false);
   }
 

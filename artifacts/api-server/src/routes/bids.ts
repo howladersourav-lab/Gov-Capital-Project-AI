@@ -19,7 +19,7 @@ router.get("/tenders/:tenderId/bids", async (req, res): Promise<void> => {
   const tenderId = parseInt(rawTid, 10);
   if (isNaN(tenderId)) { res.status(400).json({ error: "Invalid tenderId" }); return; }
   const bids = await db.select().from(bidsTable).where(eq(bidsTable.tenderId, tenderId)).orderBy(bidsTable.submittedAt);
-  const coerceBid = (b: typeof bids[number]) => ({ ...b, bidAmount: Number(b.bidAmount), technicalScore: b.technicalScore != null ? Number(b.technicalScore) : null, commercialScore: b.commercialScore != null ? Number(b.commercialScore) : null, compositeScore: b.compositeScore != null ? Number(b.compositeScore) : null });
+  const coerceBid = (b: typeof bids[number]) => ({ ...b, bidAmount: Number(b.bidAmount), technicalScore: b.technicalScore != null ? Number(b.technicalScore) : null, commercialScore: b.commercialScore != null ? Number(b.commercialScore) : null, compositeScore: b.compositeScore != null ? Number(b.compositeScore) : null, rank: b.rank ?? null });
   res.json(ListBidsResponse.parse(bids.map(coerceBid)));
 });
 
@@ -72,11 +72,23 @@ router.patch("/tenders/:tenderId/bids/:id", async (req, res): Promise<void> => {
   if (parsed.data.technicalScore !== undefined) updateData.technicalScore = String(parsed.data.technicalScore);
   if (parsed.data.commercialScore !== undefined) updateData.commercialScore = String(parsed.data.commercialScore);
   if (parsed.data.compositeScore !== undefined) updateData.compositeScore = String(parsed.data.compositeScore);
+  if (parsed.data.rank !== undefined) updateData.rank = parsed.data.rank;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const [bid] = await db.update(bidsTable).set(updateData as any).where(and(eq(bidsTable.id, id), eq(bidsTable.tenderId, tenderId))).returning();
   if (!bid) { res.status(404).json({ error: "Bid not found" }); return; }
+
+  // After composite score change, auto-assign AI ranks to all scored bids for this tender (only if no manual rank set on this bid)
+  if (parsed.data.compositeScore !== undefined && parsed.data.rank === undefined) {
+    const allBids = await db.select().from(bidsTable).where(eq(bidsTable.tenderId, tenderId));
+    const scored = allBids.filter(b => b.compositeScore != null && !b.rank).sort((a, b2) => Number(b2.compositeScore) - Number(a.compositeScore));
+    for (let i = 0; i < scored.length; i++) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await db.update(bidsTable).set({ rank: i + 1 } as any).where(eq(bidsTable.id, scored[i].id));
+    }
+  }
+
   await db.insert(auditLogsTable).values({ entity: "bid", entityId: id, action: "evaluated", actor: "User", detail: `Evaluation updated. Status: ${bid.status}`, aiAttributed: false, projectId: null });
-  res.json(GetBidResponse.parse({ ...bid, bidAmount: Number(bid.bidAmount), technicalScore: bid.technicalScore != null ? Number(bid.technicalScore) : null, commercialScore: bid.commercialScore != null ? Number(bid.commercialScore) : null, compositeScore: bid.compositeScore != null ? Number(bid.compositeScore) : null }));
+  res.json(GetBidResponse.parse({ ...bid, bidAmount: Number(bid.bidAmount), technicalScore: bid.technicalScore != null ? Number(bid.technicalScore) : null, commercialScore: bid.commercialScore != null ? Number(bid.commercialScore) : null, compositeScore: bid.compositeScore != null ? Number(bid.compositeScore) : null, rank: bid.rank ?? null }));
 });
 
 export default router;

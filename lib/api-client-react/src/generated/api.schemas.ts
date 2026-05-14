@@ -110,6 +110,12 @@ export interface ApprovalUpdate {
   decision?: string;
 }
 
+/**
+ * JSONB map of award sign-offs: { operations: {...}, finance: {...}, technical: {...} }
+ * @nullable
+ */
+export type TenderAwardApprovals = { [key: string]: unknown } | null;
+
 export interface Tender {
   id: number;
   projectId: number;
@@ -140,6 +146,11 @@ export interface Tender {
   portalRef?: string | null;
   /** @nullable */
   portalPublishedAt?: string | null;
+  /**
+   * JSONB map of award sign-offs: { operations: {...}, finance: {...}, technical: {...} }
+   * @nullable
+   */
+  awardApprovals?: TenderAwardApprovals;
   createdAt: string;
   updatedAt: string;
 }
@@ -153,7 +164,14 @@ export interface TenderInput {
   itbText?: string;
   boqText?: string;
   evalCriteria?: string;
+  /** Optional master-data tender_template ID to use as NIT base */
+  templateId?: number;
 }
+
+/**
+ * Award sign-offs JSONB
+ */
+export type TenderUpdateAwardApprovals = { [key: string]: unknown };
 
 export interface TenderUpdate {
   title?: string;
@@ -165,6 +183,8 @@ export interface TenderUpdate {
   boqText?: string;
   evalCriteria?: string;
   aiDraftPack?: string;
+  /** Award sign-offs JSONB */
+  awardApprovals?: TenderUpdateAwardApprovals;
 }
 
 export interface TenderAward {
@@ -175,7 +195,7 @@ export interface TenderAward {
 export interface TenderReview {
   id: number;
   tenderId: number;
-  /** One of: procurement, legal, technical, finance */
+  /** One of: operations, finance, technical */
   teamRole: string;
   /** One of: pending, approved, rejected */
   status: string;
@@ -189,7 +209,7 @@ export interface TenderReview {
 }
 
 export interface TenderReviewInput {
-  /** One of: procurement, legal, technical, finance */
+  /** One of: operations, finance, technical */
   teamRole: string;
   /** One of: approved, rejected */
   status: string;
@@ -241,6 +261,11 @@ export interface Bid {
   evaluatorNotes?: string | null;
   /** @nullable */
   aiEvalSummary?: string | null;
+  /**
+   * AI-suggested or manually overridden vendor rank (1 = best)
+   * @nullable
+   */
+  rank?: number | null;
   submittedAt: string;
   createdAt: string;
   updatedAt: string;
@@ -262,6 +287,8 @@ export interface BidUpdate {
   collusionFlag?: boolean;
   evaluatorNotes?: string;
   aiEvalSummary?: string;
+  /** Manual rank override (1 = best). Clears AI-suggested rank. */
+  rank?: number;
 }
 
 export interface Review {

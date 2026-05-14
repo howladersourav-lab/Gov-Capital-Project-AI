@@ -15,4 +15,6 @@ export interface BidUpdate {
   collusionFlag?: boolean;
   evaluatorNotes?: string;
   aiEvalSummary?: string;
+  /** Manual rank override (1 = best). Clears AI-suggested rank. */
+  rank?: number;
 }

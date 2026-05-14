@@ -30,6 +30,11 @@ export interface Bid {
   evaluatorNotes?: string | null;
   /** @nullable */
   aiEvalSummary?: string | null;
+  /**
+   * AI-suggested or manually overridden vendor rank (1 = best)
+   * @nullable
+   */
+  rank?: number | null;
   submittedAt: Date;
   createdAt: Date;
   updatedAt: Date;

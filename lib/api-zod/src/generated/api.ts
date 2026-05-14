@@ -397,6 +397,13 @@ export const ListTendersResponseItem = zod.object({
   awardedBidId: zod.number().nullish(),
   portalRef: zod.string().nullish(),
   portalPublishedAt: zod.coerce.date().nullish(),
+  awardApprovals: zod
+    .object({})
+    .passthrough()
+    .nullish()
+    .describe(
+      "JSONB map of award sign-offs: { operations: {...}, finance: {...}, technical: {...} }",
+    ),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -418,6 +425,10 @@ export const CreateTenderBody = zod.object({
   itbText: zod.string().optional(),
   boqText: zod.string().optional(),
   evalCriteria: zod.string().optional(),
+  templateId: zod
+    .number()
+    .optional()
+    .describe("Optional master-data tender_template ID to use as NIT base"),
 });
 
 /**
@@ -453,6 +464,13 @@ export const GetTenderResponse = zod.object({
   awardedBidId: zod.number().nullish(),
   portalRef: zod.string().nullish(),
   portalPublishedAt: zod.coerce.date().nullish(),
+  awardApprovals: zod
+    .object({})
+    .passthrough()
+    .nullish()
+    .describe(
+      "JSONB map of award sign-offs: { operations: {...}, finance: {...}, technical: {...} }",
+    ),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -475,6 +493,11 @@ export const UpdateTenderBody = zod.object({
   boqText: zod.string().optional(),
   evalCriteria: zod.string().optional(),
   aiDraftPack: zod.string().optional(),
+  awardApprovals: zod
+    .object({})
+    .passthrough()
+    .optional()
+    .describe("Award sign-offs JSONB"),
 });
 
 export const UpdateTenderResponse = zod.object({
@@ -502,6 +525,13 @@ export const UpdateTenderResponse = zod.object({
   awardedBidId: zod.number().nullish(),
   portalRef: zod.string().nullish(),
   portalPublishedAt: zod.coerce.date().nullish(),
+  awardApprovals: zod
+    .object({})
+    .passthrough()
+    .nullish()
+    .describe(
+      "JSONB map of award sign-offs: { operations: {...}, finance: {...}, technical: {...} }",
+    ),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -539,6 +569,13 @@ export const SubmitTenderForReviewResponse = zod.object({
   awardedBidId: zod.number().nullish(),
   portalRef: zod.string().nullish(),
   portalPublishedAt: zod.coerce.date().nullish(),
+  awardApprovals: zod
+    .object({})
+    .passthrough()
+    .nullish()
+    .describe(
+      "JSONB map of award sign-offs: { operations: {...}, finance: {...}, technical: {...} }",
+    ),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -554,9 +591,7 @@ export const ListTenderReviewsParams = zod.object({
 export const ListTenderReviewsResponseItem = zod.object({
   id: zod.number(),
   tenderId: zod.number(),
-  teamRole: zod
-    .string()
-    .describe("One of: procurement, legal, technical, finance"),
+  teamRole: zod.string().describe("One of: operations, finance, technical"),
   status: zod.string().describe("One of: pending, approved, rejected"),
   comments: zod.string().nullish(),
   reviewedBy: zod.string().nullish(),
@@ -576,9 +611,7 @@ export const SubmitTenderReviewParams = zod.object({
 });
 
 export const SubmitTenderReviewBody = zod.object({
-  teamRole: zod
-    .string()
-    .describe("One of: procurement, legal, technical, finance"),
+  teamRole: zod.string().describe("One of: operations, finance, technical"),
   status: zod.string().describe("One of: approved, rejected"),
   comments: zod.string().optional(),
   reviewedBy: zod.string().optional(),
@@ -587,9 +620,7 @@ export const SubmitTenderReviewBody = zod.object({
 export const SubmitTenderReviewResponse = zod.object({
   id: zod.number(),
   tenderId: zod.number(),
-  teamRole: zod
-    .string()
-    .describe("One of: procurement, legal, technical, finance"),
+  teamRole: zod.string().describe("One of: operations, finance, technical"),
   status: zod.string().describe("One of: pending, approved, rejected"),
   comments: zod.string().nullish(),
   reviewedBy: zod.string().nullish(),
@@ -630,6 +661,13 @@ export const PublishTenderToPortalResponse = zod.object({
   awardedBidId: zod.number().nullish(),
   portalRef: zod.string().nullish(),
   portalPublishedAt: zod.coerce.date().nullish(),
+  awardApprovals: zod
+    .object({})
+    .passthrough()
+    .nullish()
+    .describe(
+      "JSONB map of award sign-offs: { operations: {...}, finance: {...}, technical: {...} }",
+    ),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
@@ -706,6 +744,10 @@ export const ListBidsResponseItem = zod.object({
   collusionFlag: zod.boolean().nullish(),
   evaluatorNotes: zod.string().nullish(),
   aiEvalSummary: zod.string().nullish(),
+  rank: zod
+    .number()
+    .nullish()
+    .describe("AI-suggested or manually overridden vendor rank (1 = best)"),
   submittedAt: zod.coerce.date(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -753,6 +795,10 @@ export const GetBidResponse = zod.object({
   collusionFlag: zod.boolean().nullish(),
   evaluatorNotes: zod.string().nullish(),
   aiEvalSummary: zod.string().nullish(),
+  rank: zod
+    .number()
+    .nullish()
+    .describe("AI-suggested or manually overridden vendor rank (1 = best)"),
   submittedAt: zod.coerce.date(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -775,6 +821,10 @@ export const UpdateBidBody = zod.object({
   collusionFlag: zod.boolean().optional(),
   evaluatorNotes: zod.string().optional(),
   aiEvalSummary: zod.string().optional(),
+  rank: zod
+    .number()
+    .optional()
+    .describe("Manual rank override (1 = best). Clears AI-suggested rank."),
 });
 
 export const UpdateBidResponse = zod.object({
@@ -796,6 +846,10 @@ export const UpdateBidResponse = zod.object({
   collusionFlag: zod.boolean().nullish(),
   evaluatorNotes: zod.string().nullish(),
   aiEvalSummary: zod.string().nullish(),
+  rank: zod
+    .number()
+    .nullish()
+    .describe("AI-suggested or manually overridden vendor rank (1 = best)"),
   submittedAt: zod.coerce.date(),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
@@ -838,6 +892,13 @@ export const AwardTenderResponse = zod.object({
   awardedBidId: zod.number().nullish(),
   portalRef: zod.string().nullish(),
   portalPublishedAt: zod.coerce.date().nullish(),
+  awardApprovals: zod
+    .object({})
+    .passthrough()
+    .nullish()
+    .describe(
+      "JSONB map of award sign-offs: { operations: {...}, finance: {...}, technical: {...} }",
+    ),
   createdAt: zod.coerce.date(),
   updatedAt: zod.coerce.date(),
 });
